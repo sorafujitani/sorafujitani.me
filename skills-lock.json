@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "suiko": {
+      "source": "nwiizo/suiko",
+      "sourceType": "github",
+      "skillPath": "skills/suiko/SKILL.md",
+      "computedHash": "f3407fb1ade6b203cb603ab02df5425a7247ff4df602a8ae2ed3714daa56d279"
+    }
+  }
+}

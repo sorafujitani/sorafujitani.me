@@ -3,22 +3,22 @@ version: "3"
 tasks:
   dev:
     desc: Start dev server
-    cmd: bun run astro dev
+    cmd: vp run dev
 
   build:
     desc: Build for production
-    cmd: bun run astro build
+    cmd: vp run build
 
   preview:
     desc: Preview production build
-    cmd: bun run astro preview
+    cmd: vp run preview
 
   new-post:
     aliases: [post]
     desc: Create a new blog post
-    cmd: bun run scripts/new-post.ts {{.CLI_ARGS}}
+    cmd: vp run new-post {{.CLI_ARGS}}
 
   deploy:
-    desc: Deploy to Cloudflare Pages
+    desc: Deploy static assets to Cloudflare Workers
     deps: [build]
-    cmd: bunx wrangler pages deploy dist
+    cmd: vp run deploy
