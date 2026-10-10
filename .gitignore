@@ -29,6 +29,9 @@ pnpm-debug.log*
 # serena
 .serena/
 
+# local Claude Code worktrees
+.claude/worktrees/
+
 docs/devlog/
 
 # benchmark artifacts (Astro 7 migration)
