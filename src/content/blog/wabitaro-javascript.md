@@ -87,7 +87,7 @@ draft: false
         - 二重管理を防げてデータ量にやさしい
         - <https://pnpm.io/ja/motivation>
   - lookfile
-    - package.jsonでは `"^1.2.0"` のような、Semantic Versioning の範囲指定ができる機能がある。キャレットだとpatch versionが0~9の間でインストールされる。`"~1.2.0"`だとminor versionが0~9まででインストールされる。
+    - package.jsonでは `"^1.2.0"` のような、Semantic Versioning の範囲指定ができる機能がある。キャレットだとpatch versionが0\~9の間でインストールされる。`"~1.2.0"`だとminor versionが0\~9まででインストールされる。
     - セキュリティアップデートなどを勝手に取り込んでくれたりするので便利だが、開発者間のPCやCIでversionが揺れると困る。
     - そこで、依存バージョンやそれらがされに依存するpackageのバージョンを固定する仕組みが lookfile というもの
     - package.jsonで完全に固定するだけだと、明示的にインストールするpackageがさらに依存しているツールまでversion固定できないため、lookfileが必要
