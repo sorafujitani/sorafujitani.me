@@ -10,6 +10,7 @@
         "@astrojs/rss": "^4.0.19",
         "@astrojs/sitemap": "^3.7.4",
         "@resvg/resvg-js": "^2.6.2",
+        "@sorafujitani/document-design-system": "github:sorafujitani/document-design-system#v0.1.0",
         "astro": "^7.3.5",
         "open-graph-scraper": "^6.12.0",
         "remark-breaks": "^4.0.0",
@@ -402,6 +403,8 @@
     "@shuding/opentype.js": ["@shuding/opentype.js@1.4.0-beta.0", "", { "dependencies": { "fflate": "^0.7.3", "string.prototype.codepointat": "^0.2.1" }, "bin": { "ot": "bin/ot" } }, "sha512-3NgmNyH3l/Hv6EvsWJbsvpcpUba6R8IREQ83nH83cyakCw7uM1arZKNfHwv1Wz6jgqrF/j4x5ELvR6PnK9nTcA=="],
 
     "@sindresorhus/is": ["@sindresorhus/is@7.2.0", "", {}, "sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw=="],
+
+    "@sorafujitani/document-design-system": ["@sorafujitani/document-design-system@github:sorafujitani/document-design-system#132d1c2", {}, "sorafujitani-document-design-system-132d1c2", "sha512-krVPf2tML6DjsCmFwp8f6kimkLen8OgzegpBN0/t3ckfjG6dvkDmiEzGj4ODZodTvj+39q0Dqjew/9Hv6T4eqg=="],
 
     "@speed-highlight/core": ["@speed-highlight/core@1.2.24", "", {}, "sha512-qeW2e1l78afw8VhRPfPQ1Gjj+KU5XFQ/OFV5ti6eTa9bruO7mJyZtA4vw0ofqmA3tKCkROE9xLk3VZoeRc98nw=="],
 

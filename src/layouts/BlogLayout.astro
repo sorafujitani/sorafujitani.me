@@ -1,6 +1,9 @@
 ---
 import Search from '@components/Search.astro';
 import StructuredData from '@components/StructuredData.astro';
+import '@sorafujitani/document-design-system/tokens.css';
+import '@sorafujitani/document-design-system/theme.css';
+import '@sorafujitani/document-design-system/prose.css';
 import '@styles/global.css';
 
 interface Props {
@@ -59,7 +62,7 @@ const ogImage = new URL(image, siteUrl);
     <!-- Structured Data -->
     {isHomePage && <StructuredData type="WebSite" />}
   </head>
-  <body>
+  <body class="sora-theme">
     <div class="container">
       <header>
         <a href="/" class="site-title">
