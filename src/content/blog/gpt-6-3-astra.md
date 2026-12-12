@@ -14,7 +14,8 @@ draft: false
 
 - **概要**　[公式発表（日本語）](https://openai.com/ja-JP/index/introducing-gpt-6-3-astra/) / [原文・デモ](https://openai.com/index/introducing-gpt-6-3-astra/) / [前バージョンの発表](https://openai.com/index/introducing-gpt-6-2-astra-sol/)
 - **ChatGPTとCodexで使う**　[新機能と使い方](https://learn.chatgpt.com/docs/whats-new/gpt-63-astra) / [モデル選択](https://developers.openai.com/codex/models) / [長時間の作業と `/goal`](https://learn.chatgpt.com/codex/long-running-work?surface=app) / [変更履歴](https://learn.chatgpt.com/docs/changelog)
-- **APIの仕様と移行**　[6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) / [6.2 Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) / [移行ガイドとプロンプトの例](https://developers.openai.com/api/docs/guides/latest-model)
+- **APIの仕様と移行**　[6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) / [6.2 Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) / [移行ガイド](https://developers.openai.com/api/docs/guides/latest-model)
+- **プロンプト設計**　[GPT-6.3 Astraのプロンプト作成のベストプラクティス（日本語）](https://developers.openai.com/ja-JP/api/docs/guides/latest-model#gpt-6.3-astra-prompting-best-practices)
 - **新機能を実装する**　[Persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning) / [音声理解](https://developers.openai.com/api/docs/guides/audio-understanding) / [動画理解](https://developers.openai.com/api/docs/guides/tools-video-understanding)
 - **モデルの行動と安全性**　[System Card（Web）](https://deploymentsafety.openai.com/gpt-6-3-astra) / [PDF全111ページ](https://deploymentsafety.openai.com/gpt-6-3-astra/gpt-6-3-astra.pdf) / [警告を受けたときの行動](https://deploymentsafety.openai.com/gpt-6-3-astra/gpt-6-3-astra.pdf#page=79) / [作業を完了できなかったときの報告](https://deploymentsafety.openai.com/gpt-6-3-astra/gpt-6-3-astra.pdf#page=85)
 
@@ -149,6 +150,18 @@ Codexのデフォルトのコンテキスト長は6.2 Astraと同じ272,000ト�
 
 [APIの移行ガイド](https://developers.openai.com/api/docs/guides/latest-model)によると、通常はモデルIDの変更で既存のツールや推論量の設定を引き継げる。Proを使っていたら `reasoning.mode` を外す。Ultrafastを使っていたらResponses APIでは `service_tier` を `fast` に変えるか省略する。Agents APIの保存済みエージェントやセッションでは、省略すると以前の設定が残るのでモデルと同時に変更する。
 
-同じガイドの「Prompting best practices」にはCodexのシステムプロンプトの抜粋がある。既存の指示から始めて、書式、コードスタイル、画面デザインに関する一般的な指示を一つずつ外し、同じタスクと推論量で比較する方法が紹介されている。
+## GPT-6.3 Astraのプロンプトをどう見直すか
 
-先ほどのp95の例なら、計測条件、目標値、変更してよい環境、目標に届かなかった場合に報告してほしい内容は残しておきたい。どこで試行錯誤を続けてよくて、どこで止まってほしいかを決める材料になる。
+OpenAIの[プロンプト作成のベストプラクティス（日本語）](https://developers.openai.com/ja-JP/api/docs/guides/latest-model#gpt-6.3-astra-prompting-best-practices)では、まず今のプロンプトのまま試し、書式やコードスタイル、画面デザインに関する一般的な指示を一つずつ外していく方法が紹介されている。アプリ固有の規約や出力形式は残し、変更するたびに本番と同じ推論設定で同じタスクを実行して比べる。
+
+例えば、進捗を1行で表示するアプリなら「進捗は1行で返す」は残して、「毎回、要約と次のステップを書く」を外してみる。
+
+同じページには、Codexのシステムプロンプトから5つの指示例が載っている。要点をまとめると以下の通り。
+
+- **自主的な判断**　ユーザーから指摘を受けたら根拠を見直す。不明なら調べ、誤りがあれば直し、結論が変わらなければ理由を説明する。
+- **タスクの完遂**　検証方法を決め、依頼の範囲内で別の手段を試せるようにする。成果物を別のものに替えるときは確認を取り、未完了の箇所と理由を報告する。
+- **進捗報告**　頻度と伝える内容を指定する。方針が変わるときはユーザーが判断に参加できるうちに伝える。
+- **読み手に合わせた文章作成**　誰に何を伝える文章かを指定する。例えば顧客向けの障害報告なら、影響範囲と次回の報告予定を伝え、社内の調査メモは省く。
+- **コードによるアニメーション制作**　どんな動きにしたいかを伝える。例えば歩行なら、接地した足が滑っていないかを連続したフレームで確認させる。
+
+先ほどのp95の例なら、計測条件、目標値、変更してよい環境、目標に届かなかった場合に報告してほしい内容は残しておきたい。例えば「ローカルではSQLやインデックスの変更を試してよい。本番環境は変更しない。200msに届かなければ、実測値と残っているボトルネックを報告する」と書ける。
