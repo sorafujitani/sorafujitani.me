@@ -1,5 +1,5 @@
 // @ts-check
-import { defineConfig, memoryCache } from 'astro/config';
+import { defineConfig } from 'astro/config';
 import { unified } from '@astrojs/markdown-remark';
 import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
@@ -23,13 +23,6 @@ export default defineConfig({
       filter: (page) => !page.includes('/private/'),
     }),
   ],
-  cache: {
-    provider: memoryCache(),
-  },
-  routeRules: {
-    '/blog/[...path]': { maxAge: 300, swr: 60 },
-    '/private/[...path]': { maxAge: 300, swr: 60 },
-  },
   vite: {
     css: {
       transformer: 'lightningcss',

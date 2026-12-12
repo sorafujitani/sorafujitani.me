@@ -1,16 +1,3 @@
----
-import { getPublishedPosts } from '@lib/posts';
-
-const posts = await getPublishedPosts();
-const searchData = posts.map(post => ({
-    title: post.data.title,
-    description: post.data.description,
-    slug: post.slug,
-    tags: post.data.tags || [],
-    externalUrl: post.data.externalUrl || null,
-  }));
----
-
 <div class="search-container">
   <button class="search-trigger" aria-label="Search">
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
@@ -22,93 +9,105 @@ const searchData = posts.map(post => ({
   </button>
 </div>
 
-<dialog class="search-modal">
+<dialog class="search-modal" aria-label="Search posts">
   <div class="search-modal-content">
     <div class="search-input-wrapper">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
         <circle cx="11" cy="11" r="8"></circle>
         <path d="m21 21-4.35-4.35"></path>
       </svg>
-      <input type="text" class="search-input" placeholder="Search posts..." autofocus />
+      <input type="text" class="search-input" aria-label="Search posts" placeholder="Search posts..." autofocus />
       <button class="search-close" aria-label="Close">
         <kbd>Esc</kbd>
       </button>
     </div>
-    <div class="search-results"></div>
+    <div class="search-results" aria-live="polite"></div>
+    <template id="search-hit">
+      <a class="search-result">
+        <span class="result-title"></span>
+        <span class="result-description"></span>
+      </a>
+    </template>
+    <template id="search-empty">
+      <div class="no-results">
+        <div class="no-results-icon">🔍</div>
+        <div class="no-results-text">No results found</div>
+        <div class="no-results-hint">Try different keywords</div>
+      </div>
+    </template>
   </div>
 </dialog>
 
-<script define:vars={{ searchData }}>
-  const modal = document.querySelector('.search-modal');
-  const trigger = document.querySelector('.search-trigger');
-  const input = document.querySelector('.search-input');
-  const results = document.querySelector('.search-results');
+<script>
+  import type { SearchEntry } from '../pages/search.json';
 
-  function openSearch() {
+  const modal = document.querySelector<HTMLDialogElement>('.search-modal')!;
+  const input = modal.querySelector('input')!;
+  const results = modal.querySelector('.search-results')!;
+  const hit = modal.querySelector<HTMLTemplateElement>('#search-hit')!;
+  const empty = modal.querySelector<HTMLTemplateElement>('#search-empty')!;
+  let posts: SearchEntry[] | undefined;
+  let loading = false;
+
+  function renderResults() {
+    const query = input.value.trim().toLowerCase();
+    results.replaceChildren();
+    if (!query || !posts) return;
+
+    for (const post of posts) {
+      const fields = [post.title, post.description, ...(post.tags ?? [])];
+      if (!fields.some(field => field.toLowerCase().includes(query))) continue;
+
+      const link = hit.content.querySelector('a')!.cloneNode(true) as HTMLAnchorElement;
+      link.href = post.externalUrl ?? `/blog/${post.slug}/`;
+      if (post.externalUrl) {
+        if (!['http:', 'https:'].includes(link.protocol)) continue;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+      }
+      link.querySelector('.result-title')!.textContent = post.title;
+      link.querySelector('.result-description')!.textContent = post.description;
+      results.append(link);
+    }
+    if (!results.childElementCount) results.append(empty.content.cloneNode(true));
+  }
+
+  async function openSearch() {
+    if (modal.open) return;
     modal.showModal();
-    input.focus();
     input.value = '';
-    results.innerHTML = '';
-  }
+    input.focus();
+    results.replaceChildren();
+    if (posts) return;
 
-  function closeSearch() {
-    modal.close();
-  }
-
-  function search(query) {
-    if (!query.trim()) {
-      results.innerHTML = '';
+    results.textContent = 'Loading…';
+    if (loading) return;
+    loading = true;
+    try {
+      const response = await fetch('/search.json', { signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error(response.statusText);
+      posts = await response.json();
+    } catch {
+      results.textContent = 'Search unavailable. Close and reopen to retry.';
       return;
+    } finally {
+      loading = false;
     }
-
-    const q = query.toLowerCase();
-    const matches = searchData.filter(post =>
-      post.title.toLowerCase().includes(q) ||
-      post.description.toLowerCase().includes(q) ||
-      post.tags.some(tag => tag.toLowerCase().includes(q))
-    );
-
-    if (matches.length === 0) {
-      results.innerHTML = `
-        <div class="no-results">
-          <div class="no-results-icon">🔍</div>
-          <div class="no-results-text">No results found</div>
-          <div class="no-results-hint">Try different keywords</div>
-        </div>
-      `;
-      return;
-    }
-
-    results.innerHTML = matches.map(post => {
-      const href = post.externalUrl || `/blog/${post.slug}/`;
-      const targetAttr = post.externalUrl ? ' target="_blank" rel="noopener noreferrer"' : '';
-      const externalIcon = post.externalUrl ? ' <span style="font-size:11px;opacity:0.6">↗</span>' : '';
-      return `
-        <a href="${href}" class="search-result"${targetAttr}>
-          <span class="result-title">${post.title}${externalIcon}</span>
-          <span class="result-description">${post.description}</span>
-        </a>
-      `;
-    }).join('');
+    renderResults();
   }
 
-  trigger.addEventListener('click', openSearch);
-
-  document.querySelector('.search-close').addEventListener('click', closeSearch);
-
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) closeSearch();
+  document.querySelector('.search-trigger')!.addEventListener('click', openSearch);
+  modal.querySelector('.search-close')!.addEventListener('click', () => modal.close());
+  modal.addEventListener('click', (event) => {
+    if (event.target === modal) modal.close();
   });
-
-  input.addEventListener('input', (e) => search(e.target.value));
-
-  document.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-      e.preventDefault();
+  input.addEventListener('input', () => {
+    if (posts) renderResults();
+  });
+  document.addEventListener('keydown', (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === 'k') {
+      event.preventDefault();
       openSearch();
-    }
-    if (e.key === 'Escape' && modal.open) {
-      closeSearch();
     }
   });
 </script>
@@ -241,9 +240,15 @@ const searchData = posts.map(post => ({
     background: var(--color-tag-bg);
   }
 
+  .search-result[target="_blank"] .result-title::after {
+    content: " ↗";
+    font-size: 11px;
+    opacity: 0.6;
+  }
+
   .result-title {
     display: block;
-    color: #00d8ff !important;
+    color: var(--color-accent) !important;
     font-weight: 600;
     font-size: 16px;
     margin-bottom: 8px;
@@ -251,15 +256,14 @@ const searchData = posts.map(post => ({
   }
 
   .search-result:visited .result-title {
-    color: #00d8ff !important;
+    color: var(--color-accent) !important;
   }
 
   .search-result:hover .result-title {
-    color: #5ce6ff !important;
+    color: var(--color-accent-hover) !important;
   }
 
   .result-description {
-    display: block;
     color: var(--color-text-secondary);
     font-size: 14px;
     line-height: 1.5;
@@ -281,13 +285,13 @@ const searchData = posts.map(post => ({
   }
 
   .no-results-text {
-    color: #ffffff;
+    color: var(--color-text);
     font-size: 16px;
     font-weight: 500;
   }
 
   .no-results-hint {
-    color: #ffffff;
+    color: var(--color-text);
     font-size: 14px;
     margin-top: 8px;
     opacity: 0.7;

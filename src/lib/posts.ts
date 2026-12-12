@@ -6,9 +6,7 @@ const MIGRATED_ZENN_ARTICLE_SLUGS = new Set([
   '3e56c0f072170e',
 ]);
 
-// External API protection: Search.astro inside BlogLayout calls getPublishedPosts()
-// once per built page (~36×), so collapse the whole build to a single fetch via
-// module-level memoization below.
+// Share the external feeds across the home page, blog list and search index.
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_PAGES = 50;
 

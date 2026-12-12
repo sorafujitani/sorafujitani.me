@@ -8,6 +8,8 @@
  *   bun run new-post "記事タイトル" --slug custom-slug
  */
 
+import { writeFile } from 'node:fs/promises';
+
 const args = process.argv.slice(2);
 
 if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
@@ -69,17 +71,13 @@ draft: false
 
 const filePath = `src/content/blog/${slug}.md`;
 
-// ファイルが既に存在するかチェック
 try {
-  await Bun.file(filePath).text();
+  await writeFile(filePath, template, { flag: 'wx' });
+} catch (error) {
+  if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
   console.error(`❌ エラー: ${filePath} は既に存在します`);
   process.exit(1);
-} catch {
-  // ファイルが存在しない場合は続行
 }
-
-// ファイルを作成
-await Bun.write(filePath, template);
 
 console.log(`✅ 新しい記事を作成しました: ${filePath}`);
 console.log(`📝 タイトル: ${title}`);

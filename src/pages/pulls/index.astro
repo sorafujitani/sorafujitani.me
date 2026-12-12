@@ -40,7 +40,7 @@ import { GITHUB_USERNAME, PULLS_HIDDEN_REPOS, PULLS_HIDDEN_ISSUE_REPOS, PULLS_SI
   const PR_QUERY = `type:pr+author:${GITHUB_USERNAME}+is:public+created:>=${PULLS_SINCE}`;
   // Issues filed on repos owned by others (GitHub Search has no qualifier OR)
   const ISSUE_QUERY = `type:issue+author:${GITHUB_USERNAME}+is:public+created:>=${PULLS_SINCE}+-user:${GITHUB_USERNAME}`;
-  const hiddenIssueRepos = new Set(
+  const excludedIssueSources = new Set(
     PULLS_HIDDEN_ISSUE_REPOS.map((repo) => repo.toLowerCase()),
   );
   let currentPage = 1;
@@ -108,7 +108,7 @@ import { GITHUB_USERNAME, PULLS_HIDDEN_REPOS, PULLS_HIDDEN_ISSUE_REPOS, PULLS_SI
     }
     // Issues: only on repos owned by others (open and closed)
     if (owner === GITHUB_USERNAME) return false;
-    if (hiddenIssueRepos.has(repo.toLowerCase())) return false;
+    if (excludedIssueSources.has(repo.toLowerCase())) return false;
     return true;
   }
 

@@ -14,4 +14,8 @@ const { worker, ...settings } = config;
 await cleanBuildOutputDir(root);
 await writeAssets({ root, sourceDirectory: join(root, "dist") });
 await writeWorkerConfig({ root, config: worker });
-await writeRootConfig(root, settings, { isPreview: false, mode: undefined });
+await writeRootConfig({
+  root,
+  settings,
+  buildContext: { isPreview: false, mode: undefined },
+});

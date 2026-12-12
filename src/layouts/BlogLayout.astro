@@ -4,6 +4,7 @@ import StructuredData from '@components/StructuredData.astro';
 import '@sorafujitani/document-design-system/tokens.css';
 import '@sorafujitani/document-design-system/theme.css';
 import '@sorafujitani/document-design-system/prose.css';
+import '@fontsource/fredoka/latin-600.css';
 import '@styles/global.css';
 
 interface Props {
@@ -53,11 +54,6 @@ const ogImage = new URL(image, siteUrl);
     <meta property="twitter:title" content={`${title} | ${SITE_NAME}`} />
     {description && <meta property="twitter:description" content={description} />}
     <meta property="twitter:image" content={ogImage} />
-
-    <!-- Google Fonts: Fredoka -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap" rel="stylesheet" />
 
     <!-- Structured Data -->
     {isHomePage && <StructuredData type="WebSite" />}

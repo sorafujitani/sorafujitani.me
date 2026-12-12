@@ -3,6 +3,7 @@ import { getEntry, render } from 'astro:content';
 import BlogLayout from '@layouts/BlogLayout.astro';
 
 const about = await getEntry('about', 'index');
+if (!about) throw new Error('Missing About page in src/content/about');
 const { Content } = await render(about);
 ---
 

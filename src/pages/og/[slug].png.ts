@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { APIRoute, GetStaticPaths } from 'astro';
 import { getCollection } from 'astro:content';
 import satori from 'satori';
@@ -21,20 +22,15 @@ export const getStaticPaths: GetStaticPaths = async () => {
   return [...blogParams, ...privateParams];
 };
 
-export const GET: APIRoute = async ({ props }) => {
-  const { title: rawTitle, tags } = props as { title: string; tags: string[] };
-  // Workaround: Satori fails to render "constructor" and "__proto__" as text
-  // due to collision with Object.prototype in internal glyph lookup.
-  // Zero-width space breaks the collision without visual impact.
-  const title = rawTitle
-    .replace(/constructor/gi, 'con\u200Bstructor')
-    .replace(/__proto__/g, '__\u200Bproto__');
+const fontDataLatin = readFileSync(
+  new URL(import.meta.resolve('@fontsource/inter/files/inter-latin-700-normal.woff')),
+);
+const fontDataJa = readFileSync(
+  new URL(import.meta.resolve('@fontsource/noto-sans-jp/files/noto-sans-jp-japanese-700-normal.woff')),
+);
 
-  // フォント取得: Inter (Latin) + Noto Sans JP (日本語)
-  const [fontDataLatin, fontDataJa] = await Promise.all([
-    fetch('https://cdn.jsdelivr.net/npm/@fontsource/inter@5.0.8/files/inter-latin-700-normal.woff').then((res) => res.arrayBuffer()),
-    fetch('https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-jp@5.0.1/files/noto-sans-jp-japanese-700-normal.woff').then((res) => res.arrayBuffer()),
-  ]);
+export const GET: APIRoute = async ({ props }) => {
+  const { title, tags } = props as { title: string; tags: string[] };
 
   const svg = await satori(
     {
@@ -46,6 +42,7 @@ export const GET: APIRoute = async ({ props }) => {
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
+          boxSizing: 'border-box',
           padding: '60px',
           background: 'linear-gradient(135deg, #0d1117 0%, #0d1a24 40%, #0a1f2e 70%, #0d1117 100%)',
           fontFamily: 'Inter, Noto Sans JP',
@@ -87,7 +84,7 @@ export const GET: APIRoute = async ({ props }) => {
                       color: '#ffffff',
                       lineHeight: 1.3,
                       letterSpacing: '-0.02em',
-                      maxWidth: '1080px',
+                      maxWidth: '100%',
                       wordBreak: 'break-word',
                     },
                     children: title,
@@ -230,10 +227,9 @@ export const GET: APIRoute = async ({ props }) => {
   const pngData = resvg.render();
   const pngBuffer = pngData.asPng();
 
-  return new Response(pngBuffer, {
+  return new Response(new Uint8Array(pngBuffer), {
     headers: {
       'Content-Type': 'image/png',
-      'Cache-Control': 'public, max-age=31536000, immutable',
     },
   });
 };
