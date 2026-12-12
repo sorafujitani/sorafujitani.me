@@ -6,9 +6,11 @@ tags: [ai, openai, codex]
 draft: false
 ---
 
+この文章はGPT-6.3 Astraが生成しています
+
 ## 公式ドキュメント一覧
 
-2026年12月11日にOpenAIが発表したGPT-6.3 Astraについて、翌12日時点の資料をまとめた。
+2026年12月11日にOpenAIが発表したGPT-6.3 Astraについて、12/12時点の資料をまとめた。
 
 - **概要**　[公式発表（日本語）](https://openai.com/ja-JP/index/introducing-gpt-6-3-astra/) / [原文・デモ](https://openai.com/index/introducing-gpt-6-3-astra/) / [前バージョンの発表](https://openai.com/index/introducing-gpt-6-2-astra-sol/)
 - **ChatGPTとCodexで使う**　[新機能と使い方](https://learn.chatgpt.com/docs/whats-new/gpt-63-astra) / [モデル選択](https://developers.openai.com/codex/models) / [長時間の作業と `/goal`](https://learn.chatgpt.com/codex/long-running-work?surface=app) / [変更履歴](https://learn.chatgpt.com/docs/changelog)
