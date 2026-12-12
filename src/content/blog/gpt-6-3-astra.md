@@ -1,5 +1,5 @@
 ---
-title: "GPT-6.3 Astraの公式ドキュメントと6.2 Astraからの変更点"
+title: "GPT-6.3 Astra summary written by GPT-6.3 Astra"
 description: "GPT-6.3 Astraの公式資料を用途別に整理。Persistent modeと従来の/goalの違い、音声・動画の処理、警告を受けたときの行動の変化をまとめた。"
 pubDate: 2026-12-12
 tags: [ai, openai, codex]
