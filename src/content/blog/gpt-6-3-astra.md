@@ -14,7 +14,7 @@ draft: false
 
 - **概要**　[公式発表（日本語）](https://openai.com/ja-JP/index/introducing-gpt-6-3-astra/) / [原文・デモ](https://openai.com/index/introducing-gpt-6-3-astra/) / [前バージョンの発表](https://openai.com/index/introducing-gpt-6-2-astra-sol/)
 - **ChatGPTとCodexで使う**　[新機能と使い方](https://learn.chatgpt.com/docs/whats-new/gpt-63-astra) / [モデル選択](https://developers.openai.com/codex/models) / [長時間の作業と `/goal`](https://learn.chatgpt.com/codex/long-running-work?surface=app) / [変更履歴](https://learn.chatgpt.com/docs/changelog)
-- **APIの仕様と移行**　[6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) / [6.2 Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) / [移行ガイド](https://developers.openai.com/api/docs/guides/latest-model)
+- **APIの仕様**　[6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) / [6.2 Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra)
 - **プロンプト設計**　[GPT-6.3 Astraのプロンプト作成のベストプラクティス（日本語）](https://developers.openai.com/ja-JP/api/docs/guides/latest-model#gpt-6.3-astra-prompting-best-practices)
 - **新機能を実装する**　[Persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning) / [音声理解](https://developers.openai.com/api/docs/guides/audio-understanding) / [動画理解](https://developers.openai.com/api/docs/guides/tools-video-understanding)
 - **モデルの行動と安全性**　[System Card（Web）](https://deploymentsafety.openai.com/gpt-6-3-astra) / [PDF全111ページ](https://deploymentsafety.openai.com/gpt-6-3-astra/gpt-6-3-astra.pdf) / [警告を受けたときの行動](https://deploymentsafety.openai.com/gpt-6-3-astra/gpt-6-3-astra.pdf#page=79) / [作業を完了できなかったときの報告](https://deploymentsafety.openai.com/gpt-6-3-astra/gpt-6-3-astra.pdf#page=85)
