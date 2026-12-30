@@ -8,9 +8,13 @@
  *   bun run new-post "記事タイトル" --slug custom-slug
  */
 
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import { postsDir, siteRoot } from '../private-blog/paths';
 
 const args = process.argv.slice(2);
+const privatePost = args[0] === '--private';
+if (privatePost) args.shift();
 
 if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
   console.log(`
@@ -30,34 +34,27 @@ if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
 }
 
 const title = args[0];
-let slug = '';
-
-// --slug オプションをチェック
+const dateStr = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
+const generated = title.toLowerCase()
+  .replace(/[^\w\s-]/g, '')
+  .replace(/[\s-]+/g, '-')
+  .replace(/^-|-$/g, '');
 const slugIndex = args.indexOf('--slug');
-if (slugIndex !== -1 && args[slugIndex + 1]) {
-  slug = args[slugIndex + 1];
-} else {
-  // タイトルから自動生成
-  slug = title
-    .toLowerCase()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .trim();
-
-  // 日本語の場合は日付ベースのスラッグを使用
-  if (!/[a-z]/.test(slug)) {
-    const now = new Date();
-    const dateStr = now.toISOString().split('T')[0];
-    slug = `post-${dateStr}`;
-  }
+const slug = slugIndex === -1
+  ? (/[a-z]/.test(generated) ? generated : `post-${dateStr}`)
+  : args[slugIndex + 1];
+if (!title.trim() || !slug || !/^[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]*$/u.test(slug)) {
+  console.error('タイトルと有効なスラッグを指定してください（例: --slug first-post）');
+  process.exit(1);
 }
 
-const now = new Date();
-const dateStr = now.toISOString().split('T')[0];
-
-const template = `---
-title: "${title}"
+const directory = privatePost ? postsDir : join(siteRoot, 'src/content/blog');
+const template = privatePost
+  ? (await readFile(join(directory, '_template.md'), 'utf8'))
+      .replace(/^title:.*$/m, () => `title: ${JSON.stringify(title)}`)
+      .replace(/^pubDate:.*$/m, `pubDate: ${dateStr}`)
+  : `---
+title: ${JSON.stringify(title)}
 description: ""
 pubDate: ${dateStr}
 tags: []
@@ -69,7 +66,7 @@ draft: false
 ここに記事の内容を書きます。
 `;
 
-const filePath = `src/content/blog/${slug}.md`;
+const filePath = relative(process.cwd(), join(directory, `${slug}.md`));
 
 try {
   await writeFile(filePath, template, { flag: 'wx' });

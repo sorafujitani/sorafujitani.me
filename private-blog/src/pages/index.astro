@@ -21,7 +21,7 @@ const posts = await getPosts();
   )}
   {posts.map(post => (
     <BlogCard
-      title={post.data.title}
+      title={post.data.draft ? `[下書き] ${post.data.title}` : post.data.title}
       description={post.data.description}
       pubDate={post.data.pubDate}
       slug={post.id}

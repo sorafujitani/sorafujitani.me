@@ -11,7 +11,7 @@ const loader: Loader = {
   name: 'private-posts',
   async load(context) {
     if (!statSync(base).isDirectory()) throw new Error('Expected a private blog posts directory.');
-    const pattern = '**/*.{md,mdx}';
+    const pattern = ['**/*.{md,mdx}', '!_template.md'];
     if (context.watcher) {
       return glob({ base, pattern }).load(context);
     }

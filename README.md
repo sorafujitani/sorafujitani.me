@@ -59,10 +59,12 @@ requires only this repository and never loads the private collection. Existing
 unlisted pages under `/private/` remain part of the public site.
 
 For local development, check out the private content repository as a sibling
-directory named `private.sorafujitani.me`. Run `bun run private:dev` here to
-preview its `posts/` directory on the loopback interface. Only articles with
-an explicit `draft: false` appear. Keep all private articles and images in the
-content repository. The private site omits external embeds, feeds and sitemaps.
+directory named `private.sorafujitani.me`. In that directory, run `task setup`,
+then `task post -- "Title" --slug first-post` to create a draft in `posts/`.
+Run `task dev` there or `bun run private:dev` here to preview drafts on the
+loopback interface. Only articles with an explicit `draft: false` enter the
+production build. Keep all private articles and images in the content repository.
+The private site omits external embeds, feeds and sitemaps.
 
 Run `bun run private:check` and `bun run private:test` to check the private
 site and its Worker. The private content repository builds this site's
