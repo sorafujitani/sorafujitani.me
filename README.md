@@ -76,6 +76,12 @@ identity and approved reader IDs. Keep those values in the private deployment.
   only for the application form. The Worker uses the verified email to
   open one pull request in the private repository when the form is submitted.
   The same branch is reused on retry. An unmerged closed PR records a denial.
+- Cloudflare limits submissions to about five per minute per verified email
+  at each Cloudflare location. Readers can still check the status of a request.
+- Enable Cloudflare Email Sending for the private subdomain and verify
+  `BLOG_ADMIN_EMAIL` as a recipient. When a new PR opens, the Worker emails
+  its link to the owner. Delivery failures leave the PR open for review.
+  Check the private repository for pending requests if a notification is missing.
 - The Worker authenticates as a private GitHub App installed only on the
   private repository. It requests short-lived installation tokens with
   read permissions for status checks and write permissions for submissions.

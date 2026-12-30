@@ -28,6 +28,11 @@ let failure = 0;
 let unexpectedChange = false;
 let extraPermissions = false;
 let note = '';
+const sent: { from: string; to: string; subject: string; text: string }[] = [];
+const background: Promise<unknown>[] = [];
+const limitedKeys: string[] = [];
+let rejectEmail = false;
+let throttled = false;
 const nativeFetch = globalThis.fetch;
 const mock = spyOn(globalThis, 'fetch').mockImplementation((async (input, init) => {
   const request = new Request(input, init);
@@ -91,13 +96,15 @@ const mock = spyOn(globalThis, 'fetch').mockImplementation((async (input, init) 
   note = data.body;
   attempts++;
   if (failure !== 503) pull = { state: 'open', merged_at: null };
-  return failure ? new Response('Internal GitHub details', { status: failure }) : Response.json(pull);
+  return failure ? new Response('Internal GitHub details', { status: failure }) : Response.json({ ...pull, number: 73 }, { status: 201 });
 }) as typeof fetch);
 
 beforeEach(() => {
   approvedIds = content = note = '';
   assetReads = attempts = failure = 0;
   branchCreated = mergedFile = unexpectedChange = extraPermissions = false;
+  sent.length = background.length = limitedKeys.length = 0;
+  rejectEmail = throttled = false;
   pull = undefined;
   mock.mockClear();
 });
@@ -139,11 +146,19 @@ function visit(path: string, token?: string, form?: Record<string, string>, sour
     READER_APP: secret,
     REQUEST_AUD: requestAud,
     READER_IDS: approvedIds,
+    REQUEST_LIMIT: { limit: async ({ key }) => {
+      limitedKeys.push(key);
+      return { success: !throttled };
+    } },
+    NOTIFICATIONS: { send: async message => {
+      if (rejectEmail) throw new Error('Delivery failure');
+      sent.push(message);
+    } },
     ASSETS: { fetch: async () => {
       assetReads++;
       return new Response('private article', { headers: { 'Cache-Control': 'public' } });
     } },
-  });
+  }, { waitUntil: task => background.push(task) });
 }
 
 test('an Access user session for this application is required on every route', async () => {
@@ -209,6 +224,13 @@ test('requests are bound to verified email, idempotent, and cannot override a de
   await visit('/request/', applicant, {});
   expect(attempts).toBe(1);
   expect(await (await visit('/request/', applicant)).text()).toContain('承認されませんでした');
+  await Promise.all(background);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].from).toBe('readers@private.sorafujitani.me');
+  expect(sent[0].to).toBe(owner);
+  expect(sent[0].text).toContain('https://github.com/test/private-blog/pull/73');
+  expect(sent[0].text).not.toContain(email);
+  expect(sent[0].text).not.toContain('Hello');
   expect((await visit('/_astro/image.png', reader)).status).toBe(403);
   expect(assetReads).toBe(0);
 });
@@ -222,16 +244,47 @@ test('a failed submission can resume safely, with an escaped message and no leak
   expect(html).toContain('再試行する');
   expect(html).not.toContain(message);
   expect(html).not.toContain('Internal GitHub details');
+  expect(background).toHaveLength(0);
   expect(content).not.toBe('');
   failure = 0;
   expect(await (await visit('/request/', applicant, { message })).text()).toContain('承認を待っています');
   expect(attempts).toBe(2);
+  expect(sent).toHaveLength(1);
 });
 
 test('concurrent PR creation is reconciled without opening another PR', async () => {
   failure = 422;
   expect(await (await visit('/request/', applicant, {})).text()).toContain('承認を待っています');
   expect(attempts).toBe(1);
+  expect(background).toHaveLength(0);
+});
+
+test('throttled submissions stop before GitHub and still allow a status check', async () => {
+  throttled = true;
+  const response = await visit('/request/', applicant, { email: owner });
+  expect(response.status).toBe(429);
+  expect(response.headers.get('Retry-After')).toBe('60');
+  expect(limitedKeys).toEqual([await readerId(email)]);
+  expect(mock.mock.calls.some(([url]) => String(url).includes('api.github.com'))).toBe(false);
+  expect(background).toHaveLength(0);
+  expect((await visit('/request/', applicant)).status).toBe(200);
+  expect(limitedKeys).toHaveLength(1);
+});
+
+test('delivery problems do not undo the application or leak the reader identity to logs', async () => {
+  const errors = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    rejectEmail = true;
+    const result = await visit('/request/', applicant, { message: 'secret nickname' });
+    expect(await result.text()).toContain('承認を待っています');
+    await Promise.all(background);
+    expect(errors.mock.calls).toEqual([['Reader notification failed', { number: 73, code: 'unknown' }]]);
+    expect((await visit('/request/', applicant, {})).status).toBe(200);
+    expect(background).toHaveLength(1);
+    expect(attempts).toBe(1);
+  } finally {
+    errors.mockRestore();
+  }
 });
 
 test('refuse unexpected repository scope, branch changes, or another reader file', async () => {

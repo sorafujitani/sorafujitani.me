@@ -1,9 +1,10 @@
 import { bindings, defineConfig } from 'cf/config';
-import { siteDomain } from './site';
+import { notificationSender, siteDomain } from './site';
 
 const { ACCESS_ISSUER, ACCESS_AUD, REQUEST_AUD, BLOG_ADMIN_EMAIL, REQUEST_REPOSITORY, REQUEST_REPOSITORY_ID, READER_IDS } = process.env;
 if (!ACCESS_ISSUER || !ACCESS_AUD) throw new Error('Set ACCESS_ISSUER and ACCESS_AUD for the private blog.');
 if (!BLOG_ADMIN_EMAIL?.trim()) throw new Error('Set BLOG_ADMIN_EMAIL.');
+const owner = BLOG_ADMIN_EMAIL.trim().toLowerCase();
 
 if (!REQUEST_AUD || REQUEST_AUD === ACCESS_AUD || !REQUEST_REPOSITORY ||
     !REQUEST_REPOSITORY_ID || !/^[1-9]\d*$/.test(REQUEST_REPOSITORY_ID) || READER_IDS === undefined) {
@@ -31,7 +32,9 @@ export default defineConfig({
       REQUEST_REPOSITORY: bindings.text(REQUEST_REPOSITORY),
       REQUEST_REPOSITORY_ID: bindings.text(REQUEST_REPOSITORY_ID),
       READER_IDS: bindings.text(READER_IDS),
-      BLOG_ADMIN_EMAIL: bindings.text(BLOG_ADMIN_EMAIL.trim().toLowerCase()),
+      BLOG_ADMIN_EMAIL: bindings.text(owner),
+      REQUEST_LIMIT: bindings.rateLimit({ namespace: REQUEST_REPOSITORY_ID, simple: { limit: 5, period: 60 } }),
+      NOTIFICATIONS: bindings.sendEmail({ destinationAddress: owner, allowedSenderAddresses: [notificationSender] }),
       // READER_APP is managed directly on the Worker. Key rotation must not block article deployments.
     },
   },

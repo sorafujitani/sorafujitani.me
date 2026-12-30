@@ -1,6 +1,11 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { readerId, readerRequest, type ReaderEnv } from './readers';
+import { notificationSender, siteDomain } from './site';
 import { notice, readerPage } from './views';
+
+interface Context {
+  waitUntil(promise: Promise<unknown>): void;
+}
 
 interface Env extends Omit<ReaderEnv, 'READER_APP'> {
   READER_APP?: string;
@@ -10,6 +15,8 @@ interface Env extends Omit<ReaderEnv, 'READER_APP'> {
   BLOG_ADMIN_EMAIL: string;
   REQUEST_AUD: string;
   READER_IDS: string;
+  REQUEST_LIMIT: { limit(options: { key: string }): Promise<{ success: boolean }> };
+  NOTIFICATIONS: { send(message: { from: string; to: string; subject: string; text: string }): Promise<unknown> };
 }
 
 let keys: ReturnType<typeof createRemoteJWKSet> | undefined;
@@ -68,14 +75,35 @@ async function readForm(request: Request) {
   return new URLSearchParams(body + decoder.decode());
 }
 
-async function handle(request: Request, env: Env) {
+async function notifyOwner(env: Env, number: number) {
+  const url = `https://github.com/${env.REQUEST_REPOSITORY}/pull/${number}`;
+  try {
+    await env.NOTIFICATIONS.send({
+      from: notificationSender,
+      to: env.BLOG_ADMIN_EMAIL,
+      subject: `[${siteDomain}] 閲覧申請 #${number}`,
+      text: [
+        `${siteDomain} に新しい閲覧申請が届きました。`,
+        `申請者とメッセージを非公開 PR で確認してください。\n${url}`,
+        '承認する場合は Merge、拒否する場合はマージせず Close してください。',
+      ].join('\n\n'),
+    });
+  } catch (error) {
+    // The PR already exists. Never turn a delivery error into a failed application.
+    const code = error instanceof Error && 'code' in error ? error.code : 'unknown';
+    console.error('Reader notification failed', { number, code });
+  }
+}
+
+async function handle(request: Request, env: Env, ctx: Context) {
   const url = new URL(request.url);
   const applying = url.pathname === '/request/' || url.pathname === '/request';
   const email = await identity(request, env, applying ? env.REQUEST_AUD : env.ACCESS_AUD);
   if (!email) return forbidden();
 
   const admin = email === env.BLOG_ADMIN_EMAIL;
-  const approved = admin || env.READER_IDS.split(',').includes(await readerId(email));
+  const id = await readerId(email);
+  const approved = admin || env.READER_IDS.split(',').includes(id);
   if (request.method === 'POST' && (!applying || request.headers.get('Origin') !== url.origin ||
       request.headers.get('Content-Type')?.split(';')[0] !== 'application/x-www-form-urlencoded')) {
     return forbidden();
@@ -97,9 +125,15 @@ async function handle(request: Request, env: Env) {
       if (!form) return new Response('Payload too large', { status: 413 });
       message = form.get('message')?.trim() ?? '';
       if (message.length > 200) return html(notice('メッセージは200文字以内で入力してください。', '/request/'), 400);
+      if (!(await env.REQUEST_LIMIT.limit({ key: id })).success) {
+        const response = html(notice('送信が続いています。1分ほど待ってから申請状況をご確認ください。', '/request/'), 429);
+        response.headers.set('Retry-After', '60');
+        return response;
+      }
     }
     try {
-      const status = await readerRequest({ READER_APP, REQUEST_REPOSITORY, REQUEST_REPOSITORY_ID }, email, message);
+      const { status, createdPull } = await readerRequest({ READER_APP, REQUEST_REPOSITORY, REQUEST_REPOSITORY_ID }, email, message);
+      if (createdPull !== undefined) ctx.waitUntil(notifyOwner(env, createdPull));
       return html(readerPage(email, status));
     } catch {
       if (message !== undefined) return html(readerPage(email, null, message), 503);
@@ -117,10 +151,10 @@ async function handle(request: Request, env: Env) {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     let response: Response;
     try {
-      response = await handle(request, env);
+      response = await handle(request, env, ctx);
     } catch {
       response = html(notice('現在、ページを表示できません。時間をおいてもう一度お試しください。', '/'), 503);
     }

@@ -58,11 +58,17 @@ async function installationToken(env: ReaderEnv, write: boolean) {
 }
 
 interface Pull {
+  number: number;
   state: 'open' | 'closed';
   merged_at: string | null;
 }
 
-export async function readerRequest(env: ReaderEnv, email: string, message?: string): Promise<Status | null> {
+interface ReaderResult {
+  status: Status | null;
+  createdPull?: number;
+}
+
+export async function readerRequest(env: ReaderEnv, email: string, message?: string): Promise<ReaderResult> {
   const token = await installationToken(env, message !== undefined);
   const repo = '/repos/' + env.REQUEST_REPOSITORY;
   const id = await readerId(email);
@@ -89,9 +95,9 @@ export async function readerRequest(env: ReaderEnv, email: string, message?: str
   }
 
   const existing = await pull();
-  if (existing) return status(existing);
-  if (message === undefined) return null;
-  if (await lookup('/contents/' + file + '?ref=main')) return 'deploying';
+  if (existing) return { status: await status(existing) };
+  if (message === undefined) return { status: null };
+  if (await lookup('/contents/' + file + '?ref=main')) return { status: 'deploying' };
 
   try {
     // Reuse a partially created branch when the previous submission was interrupted.
@@ -120,12 +126,12 @@ export async function readerRequest(env: ReaderEnv, email: string, message?: str
     const pr = await github<Pull>(token, repo + '/pulls', 'POST', {
       title: '閲覧申請 ' + id.slice(0, 8), head: branch, base: 'main', body,
     });
-    return status(pr);
+    return { status: 'pending', createdPull: pr.number };
   } catch (error) {
     // Another submission may have won a race to create the same branch or PR.
     if (error instanceof GitHubError && [409, 422].includes(error.status)) {
       const concurrent = await pull();
-      if (concurrent) return status(concurrent);
+      if (concurrent) return { status: await status(concurrent) };
     }
     throw error;
   }
