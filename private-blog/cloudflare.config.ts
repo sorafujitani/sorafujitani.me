@@ -1,8 +1,12 @@
 import { bindings, defineConfig } from 'cf/config';
 
-const { ACCESS_ISSUER, ACCESS_AUD, BLOG_ADMIN_EMAIL, READERS_DATABASE_ID } = process.env;
+const { ACCESS_ISSUER, ACCESS_AUD, REQUEST_AUD, BLOG_ADMIN_EMAIL, READERS_DATABASE_ID, REQUEST_REPOSITORY, REQUEST_REPOSITORY_ID, READER_IDS } = process.env;
 if (!ACCESS_ISSUER || !ACCESS_AUD) throw new Error('Set ACCESS_ISSUER and ACCESS_AUD for the private blog.');
 if (!BLOG_ADMIN_EMAIL?.trim() || !READERS_DATABASE_ID) throw new Error('Set BLOG_ADMIN_EMAIL and READERS_DATABASE_ID.');
+
+if (!REQUEST_AUD || REQUEST_AUD === ACCESS_AUD || !REQUEST_REPOSITORY || !REQUEST_REPOSITORY_ID || READER_IDS === undefined) {
+  throw new Error('Set separate request authentication and reader list bindings.');
+}
 
 export default defineConfig({
   worker: {
@@ -21,6 +25,10 @@ export default defineConfig({
       ASSETS: bindings.assets(),
       ACCESS_ISSUER: bindings.text(ACCESS_ISSUER),
       ACCESS_AUD: bindings.text(ACCESS_AUD),
+      REQUEST_AUD: bindings.text(REQUEST_AUD),
+      REQUEST_REPOSITORY: bindings.text(REQUEST_REPOSITORY),
+      REQUEST_REPOSITORY_ID: bindings.text(REQUEST_REPOSITORY_ID),
+      READER_IDS: bindings.text(READER_IDS),
       BLOG_ADMIN_EMAIL: bindings.text(BLOG_ADMIN_EMAIL.trim().toLowerCase()),
       READERS: bindings.d1({ id: READERS_DATABASE_ID }),
     },

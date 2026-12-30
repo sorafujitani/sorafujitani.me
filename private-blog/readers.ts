@@ -1,19 +1,38 @@
 import type { D1Database } from '@cloudflare/workers-types';
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 
-export const statuses = ['pending', 'approved', 'denied', 'revoked'] as const;
-export type Status = typeof statuses[number];
+export type Status = 'pending' | 'approved' | 'denied' | 'revoked';
+export const queuePath = '/api/reader-requests';
+const githubIssuer = 'https://token.actions.githubusercontent.com';
+const githubKeys = createRemoteJWKSet(new URL('/.well-known/jwks', githubIssuer));
 
-export interface Reader {
-  id: number;
-  email: string;
-  message: string;
-  status: Status;
-  requested_at: number;
-  updated_at: number;
-  revision: number;
+interface SyncEnv {
+  READERS: D1Database;
+  REQUEST_REPOSITORY: string;
+  REQUEST_REPOSITORY_ID: string;
 }
 
-export const pageSize = 25;
+export async function isSyncJob(request: Request, env: SyncEnv, keys: JWTVerifyGetKey = githubKeys) {
+  const authorization = request.headers.get('Authorization');
+  if (!authorization?.startsWith('Bearer ') || !env.REQUEST_REPOSITORY_ID) return false;
+  try {
+    const { payload } = await jwtVerify(authorization.slice(7), keys, {
+      algorithms: ['RS256'],
+      issuer: githubIssuer,
+      audience: new URL(request.url).origin + queuePath,
+      requiredClaims: ['exp', 'sub', 'iat'],
+      maxTokenAge: '10m',
+    });
+    return payload.repository_id === env.REQUEST_REPOSITORY_ID &&
+      payload.repository === env.REQUEST_REPOSITORY &&
+      payload.repository_visibility === 'private' &&
+      payload.ref === 'refs/heads/main' &&
+      payload.workflow_ref === env.REQUEST_REPOSITORY + '/.github/workflows/requests.yml@refs/heads/main' &&
+      (payload.event_name === 'schedule' || payload.event_name === 'workflow_dispatch');
+  } catch {
+    return false;
+  }
+}
 
 export function getStatus(db: D1Database, email: string) {
   return db.prepare('SELECT status FROM readers WHERE email = ?').bind(email).first<Status>('status');
@@ -24,27 +43,20 @@ export function requestAccess(db: D1Database, email: string, message: string) {
     .bind(email, message).run();
 }
 
-export async function listReaders(db: D1Database, status: Status, page: number) {
-  const { results } = await db.prepare(
-    'SELECT * FROM readers WHERE status = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?'
-  ).bind(status, pageSize + 1, (page - 1) * pageSize).all<Reader>();
-  return { items: results.slice(0, pageSize), hasMore: results.length > pageSize };
+export async function pending(db: D1Database, after: number) {
+  return db.prepare(
+    "SELECT id, email, message FROM readers WHERE status = 'pending' AND id > ? ORDER BY id LIMIT 25"
+  ).bind(after).all();
 }
 
-export function choices(status: Status) {
-  switch (status) {
-    case 'pending': return ['approved', 'denied'] as const;
-    case 'approved': return ['revoked'] as const;
-    case 'denied':
-    case 'revoked': return ['approved'] as const;
-  }
+export async function recordDecision(db: D1Database, id: number, status: 'approved' | 'denied') {
+  // This only updates the application receipt. The deployed list controls actual access.
+  await db.prepare(
+    "UPDATE readers SET status = ?, message = '', updated_at = unixepoch() WHERE id = ? AND status = 'pending'"
+  ).bind(status, id).run();
 }
 
-export async function decide(db: D1Database, id: number, revision: number, from: Status, to: Status) {
-  // Another tab may have changed this reader since the form was rendered.
-  const result = await db.prepare(
-    `UPDATE readers SET status = ?, updated_at = unixepoch(), revision = revision + 1
-     WHERE id = ? AND status = ? AND revision = ?`
-  ).bind(to, id, from, revision).run();
-  return result.meta.changes === 1;
+export async function readerId(email: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }

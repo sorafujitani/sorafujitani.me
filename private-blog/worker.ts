@@ -1,13 +1,17 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { choices, decide, getStatus, listReaders, requestAccess, statuses } from './readers';
-import { adminPage, notice, readerPage } from './views';
+import { getStatus, isSyncJob, pending, queuePath, readerId, recordDecision, requestAccess } from './readers';
+import { notice, readerPage } from './views';
 
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   ACCESS_ISSUER: string;
   ACCESS_AUD: string;
   BLOG_ADMIN_EMAIL: string;
+  REQUEST_AUD: string;
+  REQUEST_REPOSITORY: string;
+  REQUEST_REPOSITORY_ID: string;
+  READER_IDS: string;
   READERS: D1Database;
 }
 
@@ -20,15 +24,15 @@ const headers = {
   'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 };
 
-async function identity(request: Request, env: Env) {
+async function identity(request: Request, env: Env, audience: string) {
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
-  if (!token || !env.ACCESS_ISSUER || !env.ACCESS_AUD) return null;
+  if (!token || !env.ACCESS_ISSUER || !audience) return null;
   try {
     keys ??= createRemoteJWKSet(new URL('/cdn-cgi/access/certs', env.ACCESS_ISSUER));
     const { payload } = await jwtVerify(token, keys, {
       algorithms: ['RS256'],
       issuer: env.ACCESS_ISSUER,
-      audience: env.ACCESS_AUD,
+      audience,
       requiredClaims: ['exp', 'email', 'sub'],
     });
     if (payload.type !== 'app' || !payload.sub || typeof payload.email !== 'string') return null;
@@ -66,70 +70,67 @@ async function readForm(request: Request) {
   return new URLSearchParams(body + decoder.decode());
 }
 
-async function handle(request: Request, env: Env, email: string) {
-  const url = new URL(request.url);
-  const admin = email === env.BLOG_ADMIN_EMAIL;
-  const isAdminPage = url.pathname === '/admin/' || url.pathname === '/admin';
-  const isRequestPage = url.pathname === '/request/' || url.pathname === '/request';
-  if (isAdminPage && !admin) return forbidden();
+async function sync(request: Request, env: Env) {
+  if (!await isSyncJob(request, env)) return forbidden();
+  if (request.method === 'GET') {
+    const after = Number(new URL(request.url).searchParams.get('after'));
+    if (!Number.isSafeInteger(after) || after < 0) return new Response(null, { status: 400 });
+    const { results } = await pending(env.READERS, after);
+    return Response.json(results);
+  }
+  if (request.method !== 'POST') return new Response(null, { status: 405 });
+  const form = await readForm(request);
+  const status = form?.get('status');
+  const id = Number(form?.get('id'));
+  if (!Number.isSafeInteger(id) || id < 1 || (status !== 'approved' && status !== 'denied')) {
+    return new Response(null, { status: 400 });
+  }
+  await recordDecision(env.READERS, id, status);
+  return new Response(null, { status: 204 });
+}
 
+async function handle(request: Request, env: Env) {
+  const url = new URL(request.url);
+  if (url.pathname === queuePath) return sync(request, env);
+  const applying = url.pathname === '/request/' || url.pathname === '/request';
+  const email = await identity(request, env, applying ? env.REQUEST_AUD : env.ACCESS_AUD);
+  if (!email) return forbidden();
+
+  const admin = email === env.BLOG_ADMIN_EMAIL;
+  const approved = admin || env.READER_IDS.split(',').includes(await readerId(email));
   if (request.method === 'POST') {
-    if (request.headers.get('Origin') !== url.origin ||
+    if (!applying || request.headers.get('Origin') !== url.origin ||
         request.headers.get('Content-Type')?.split(';')[0] !== 'application/x-www-form-urlencoded') {
       return forbidden();
     }
-    if (!isAdminPage && !isRequestPage) return forbidden();
+    if (approved) return redirect('/');
     const form = await readForm(request);
     if (!form) return new Response('Payload too large', { status: 413 });
-    if (isRequestPage) {
-      if (admin) return redirect('/admin/');
-      const message = form.get('message')?.trim() ?? '';
-      if (message.length > 200) return html(notice('メッセージは200文字以内で入力してください。', '/request/'), 400);
-      await requestAccess(env.READERS, email, message);
-      return redirect('/request/');
-    }
-    const id = Number(form.get('id'));
-    const revision = Number(form.get('revision') ?? NaN);
-    const from = statuses.find(s => s === form.get('from'));
-    const to = from && choices(from).find(s => s === form.get('to'));
-    if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(revision) || revision < 0 || !from || !to) {
-      return html(notice('申請の操作を確認できませんでした。', '/admin/'), 400);
-    }
-    if (!await decide(env.READERS, id, revision, from, to)) {
-      return html(notice('この申請の状態は変更されています。最新の情報を確認してください。', '/admin/'), 409);
-    }
-    return redirect('/admin/?status=' + from + '&result=' + to);
+    const message = form.get('message')?.trim() ?? '';
+    if (message.length > 200) return html(notice('メッセージは200文字以内で入力してください。', '/request/'), 400);
+    await requestAccess(env.READERS, email, message);
+    return redirect('/request/');
   }
-
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response(null, { status: 405 });
   }
-  if (isAdminPage) {
-    const status = statuses.find(s => s === url.searchParams.get('status')) ?? 'pending';
-    const page = Number(url.searchParams.get('page')) || 1;
-    if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return redirect('/admin/');
-    const readers = await listReaders(env.READERS, status, page);
-    return html(adminPage(status, readers, page, url.searchParams.get('result')));
+  if (applying) {
+    if (admin) return redirect('/admin/');
+    const status = approved ? 'approved' : await getStatus(env.READERS, email);
+    return html(readerPage(email, !approved && status === 'approved' ? 'revoked' : status));
   }
-
-  if (!admin) {
-    const status = await getStatus(env.READERS, email);
-    if (isRequestPage) return html(readerPage(email, status));
-    if (status !== 'approved') {
-      return url.pathname === '/' || url.pathname.startsWith('/blog/') ? redirect('/request/') : forbidden();
-    }
-  } else if (isRequestPage) {
-    return redirect('/admin/');
+  if (url.pathname === '/admin/' || url.pathname === '/admin') {
+    return admin ? redirect('https://github.com/' + env.REQUEST_REPOSITORY + '/pulls') : forbidden();
   }
+  if (!approved) return url.pathname === '/' || url.pathname.startsWith('/blog/') ? redirect('/request/') : forbidden();
   return env.ASSETS.fetch(request);
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const email = await identity(request, env);
     let response: Response;
     try {
-      response = email ? await handle(request, env, email) : forbidden();
+      response = await handle(request, env);
     } catch {
       response = html(notice('現在、ページを表示できません。時間をおいてもう一度お試しください。', '/'), 503);
     }
