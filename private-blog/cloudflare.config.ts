@@ -1,4 +1,5 @@
 import { bindings, defineConfig } from 'cf/config';
+import { siteDomain } from './site';
 
 const { ACCESS_ISSUER, ACCESS_AUD, REQUEST_AUD, BLOG_ADMIN_EMAIL, REQUEST_REPOSITORY, REQUEST_REPOSITORY_ID, READER_IDS } = process.env;
 if (!ACCESS_ISSUER || !ACCESS_AUD) throw new Error('Set ACCESS_ISSUER and ACCESS_AUD for the private blog.');
@@ -13,7 +14,7 @@ export default defineConfig({
   worker: {
     name: 'private-sorafujitani-me',
     compatibilityDate: '2026-12-01',
-    domains: ['private.sorafujitani.me'],
+    domains: [siteDomain],
     workersDev: false,
     previewUrls: false,
     entrypoint: './worker.ts',

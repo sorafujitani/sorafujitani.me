@@ -147,7 +147,7 @@ function visit(path: string, token?: string, form?: Record<string, string>, sour
 }
 
 test('an Access user session for this application is required on every route', async () => {
-  for (const path of ['/', '/request/', '/admin/', '/blog/diary/', '/_astro/photo.webp', '/_astro/site.css']) {
+  for (const path of ['/', '/request/', '/account/', '/admin/', '/blog/diary/', '/_astro/photo.webp', '/_astro/site.css']) {
     const response = await visit(path);
     expect(response.status).toBe(403);
     expect(response.headers.get('Cache-Control')).toContain('no-store');
@@ -247,6 +247,34 @@ test('refuse unexpected repository scope, branch changes, or another reader file
   expect(attempts).toBe(0);
 });
 
+test('returning readers and the owner skip requests and keep the original article URL', async () => {
+  approvedIds = await readerId(email);
+  const ownerForm = await session({ aud: requestAud, email: owner });
+  mock.mockClear();
+  for (const token of [applicant, ownerForm]) {
+    for (const path of ['/request', '/request/']) {
+      const result = await visit(path, token);
+      expect(result.status).toBe(303);
+      expect(result.headers.get('Location')).toBe('/');
+    }
+    expect((await visit('/request/', token, {})).headers.get('Location')).toBe('/');
+    expect((await visit('/account/', token)).status).toBe(403);
+  }
+  for (const token of [reader, admin]) {
+    const article = await visit('/blog/diary/', token);
+    expect(await article.text()).toBe('private article');
+    expect(article.headers.get('Location')).toBeNull();
+  }
+  expect((await visit('/account/', admin)).headers.get('Location')).toBe('/admin/');
+  expect(await (await visit('/account/', reader)).text()).toContain('承認されています');
+  expect((await visit('/account/', other)).status).toBe(403);
+  const denied = await visit('/request/?kid=' + audience, applicant);
+  expect(denied.headers.get('Location')).toBeNull();
+  expect(await denied.text()).not.toContain('<form');
+  expect(mock.mock.calls.some(([url]) => String(url).includes('api.github.com'))).toBe(false);
+  expect(assetReads).toBe(2);
+});
+
 test('only the deployed reader list grants access, and revocation works with an existing session', async () => {
   await visit('/request/', applicant, {});
   pull = { state: 'closed', merged_at: new Date().toISOString() };
@@ -255,7 +283,7 @@ test('only the deployed reader list grants access, and revocation works with an 
   expect((await visit('/blog/diary/', reader)).status).toBe(303);
   expect((await visit('/_astro/style.css', reader)).status).toBe(403);
   approvedIds = await readerId(email);
-  expect(await (await visit('/request/', applicant)).text()).toContain('承認されています');
+  expect((await visit('/request/', applicant)).headers.get('Location')).toBe('/');
   for (const path of ['/blog/diary/', '/_astro/photo.webp']) {
     const response = await visit(path, reader);
     expect(await response.text()).toBe('private article');

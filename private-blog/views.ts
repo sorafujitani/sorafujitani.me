@@ -2,6 +2,7 @@ import tokens from '@sorafujitani/document-design-system/tokens.css' with { type
 import theme from '@sorafujitani/document-design-system/theme.css' with { type: 'text' };
 import styles from './readers.css' with { type: 'text' };
 import type { Status } from './readers';
+import { siteDomain } from './site';
 
 // Only insert user-supplied text in text nodes.
 function escapeText(value: string) {
@@ -14,7 +15,7 @@ function page(title: string, content: string) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${title} | Private Blog | Sora Fujitani</title>
+  <title>${title} | ${siteDomain} | Sora Fujitani</title>
   <style>${tokens}\n${theme}\n${styles}</style>
 </head>
 <body class="sora-theme">
@@ -23,7 +24,7 @@ function page(title: string, content: string) {
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
         <rect x="4.5" y="10" width="15" height="11" rx="3"/>
         <path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14.5v2"/>
-      </svg>Private Blog
+      </svg>${siteDomain}
     </a>
     <a href="/cdn-cgi/access/logout">ログアウト</a>
   </header>

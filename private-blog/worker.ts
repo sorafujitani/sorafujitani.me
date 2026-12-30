@@ -84,8 +84,11 @@ async function handle(request: Request, env: Env) {
     return new Response(null, { status: 405 });
   }
   if (applying) {
-    if (admin) return redirect('/admin/');
-    if (approved) return html(readerPage(email, 'approved'));
+    if (approved) {
+      // Avoid a redirect loop if Access still denies the reader during group synchronization.
+      if (url.searchParams.get('kid') === env.ACCESS_AUD) return html(readerPage(email, 'approved'));
+      return redirect('/');
+    }
     const { READER_APP, REQUEST_REPOSITORY, REQUEST_REPOSITORY_ID } = env;
     if (!READER_APP) return html(notice('現在、閲覧申請の受付を停止しています。', '/request/'), 503);
     let message: string | undefined;
@@ -107,6 +110,9 @@ async function handle(request: Request, env: Env) {
     return admin ? redirect('https://github.com/' + env.REQUEST_REPOSITORY + '/pulls') : forbidden();
   }
   if (!approved) return url.pathname === '/' || url.pathname.startsWith('/blog/') ? redirect('/request/') : forbidden();
+  if (url.pathname === '/account/' || url.pathname === '/account') {
+    return admin ? redirect('/admin/') : html(readerPage(email, 'approved'));
+  }
   return env.ASSETS.fetch(request);
 }
 
