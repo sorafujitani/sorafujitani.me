@@ -40,20 +40,22 @@ export function notice(message: string, back: string) {
   return page('お知らせ', `<p>${message}</p><a href="${back}">戻る</a>`);
 }
 
-export function readerPage(email: string, status: Status | null) {
+export function readerPage(email: string, status: Status | null, retryMessage?: string) {
   const account = `<p class="identity">ログイン中のアカウント<strong>${escapeText(email)}</strong></p>`;
   if (!status) {
     return page('閲覧を申請する', `
+      ${retryMessage !== undefined ? '<p role="alert">申請の完了を確認できませんでした。時間をおいて再試行してください。</p>' : ''}
       <p>管理者が確認するため、メールアドレスとメッセージを非公開の GitHub リポジトリに記録します。承認されると記事を読めます。</p>
       ${account}
       <form method="post" action="/request/">
         <label for="message">管理者へのメッセージ <small>任意・200文字まで</small></label>
-        <textarea id="message" name="message" maxlength="200" rows="4" placeholder="お名前や、どこで知り合ったかなど"></textarea>
-        <button class="primary">閲覧を申請する</button>
+        <textarea id="message" name="message" maxlength="200" rows="4" placeholder="お名前や、どこで知り合ったかなど">${escapeText(retryMessage ?? '')}</textarea>
+        <button class="primary">${retryMessage !== undefined ? '再試行する' : '閲覧を申請する'}</button>
       </form>`);
   }
   const [title, message] = {
     pending: ['承認を待っています', '閲覧申請を受け付けました。管理者が確認するまでお待ちください。'],
+    deploying: ['承認を反映しています', '反映後、このアカウントで記事を読めます。少し待ってから再度ご確認ください。'],
     approved: ['閲覧が承認されています', 'このアカウントで記事を読めます。'],
     denied: ['申請は承認されませんでした', 'このアカウントでは記事を閲覧できません。'],
     revoked: ['閲覧の承認が取り消されました', 'このアカウントでは現在、記事を閲覧できません。'],

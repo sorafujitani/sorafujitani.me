@@ -1,18 +1,15 @@
-import type { D1Database } from '@cloudflare/workers-types';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { getStatus, isSyncJob, pending, queuePath, readerId, recordDecision, requestAccess } from './readers';
+import { readerId, readerRequest, type ReaderEnv } from './readers';
 import { notice, readerPage } from './views';
 
-interface Env {
+interface Env extends Omit<ReaderEnv, 'READER_APP'> {
+  READER_APP?: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
   ACCESS_ISSUER: string;
   ACCESS_AUD: string;
   BLOG_ADMIN_EMAIL: string;
   REQUEST_AUD: string;
-  REQUEST_REPOSITORY: string;
-  REQUEST_REPOSITORY_ID: string;
   READER_IDS: string;
-  READERS: D1Database;
 }
 
 let keys: ReturnType<typeof createRemoteJWKSet> | undefined;
@@ -36,7 +33,8 @@ async function identity(request: Request, env: Env, audience: string) {
       requiredClaims: ['exp', 'email', 'sub'],
     });
     if (payload.type !== 'app' || !payload.sub || typeof payload.email !== 'string') return null;
-    return payload.email.trim().toLowerCase();
+    const email = payload.email.trim().toLowerCase();
+    return email.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) ? email : null;
   } catch {
     return null;
   }
@@ -70,54 +68,40 @@ async function readForm(request: Request) {
   return new URLSearchParams(body + decoder.decode());
 }
 
-async function sync(request: Request, env: Env) {
-  if (!await isSyncJob(request, env)) return forbidden();
-  if (request.method === 'GET') {
-    const after = Number(new URL(request.url).searchParams.get('after'));
-    if (!Number.isSafeInteger(after) || after < 0) return new Response(null, { status: 400 });
-    const { results } = await pending(env.READERS, after);
-    return Response.json(results);
-  }
-  if (request.method !== 'POST') return new Response(null, { status: 405 });
-  const form = await readForm(request);
-  const status = form?.get('status');
-  const id = Number(form?.get('id'));
-  if (!Number.isSafeInteger(id) || id < 1 || (status !== 'approved' && status !== 'denied')) {
-    return new Response(null, { status: 400 });
-  }
-  await recordDecision(env.READERS, id, status);
-  return new Response(null, { status: 204 });
-}
-
 async function handle(request: Request, env: Env) {
   const url = new URL(request.url);
-  if (url.pathname === queuePath) return sync(request, env);
   const applying = url.pathname === '/request/' || url.pathname === '/request';
   const email = await identity(request, env, applying ? env.REQUEST_AUD : env.ACCESS_AUD);
   if (!email) return forbidden();
 
   const admin = email === env.BLOG_ADMIN_EMAIL;
   const approved = admin || env.READER_IDS.split(',').includes(await readerId(email));
-  if (request.method === 'POST') {
-    if (!applying || request.headers.get('Origin') !== url.origin ||
-        request.headers.get('Content-Type')?.split(';')[0] !== 'application/x-www-form-urlencoded') {
-      return forbidden();
-    }
-    if (approved) return redirect('/');
-    const form = await readForm(request);
-    if (!form) return new Response('Payload too large', { status: 413 });
-    const message = form.get('message')?.trim() ?? '';
-    if (message.length > 200) return html(notice('メッセージは200文字以内で入力してください。', '/request/'), 400);
-    await requestAccess(env.READERS, email, message);
-    return redirect('/request/');
+  if (request.method === 'POST' && (!applying || request.headers.get('Origin') !== url.origin ||
+      request.headers.get('Content-Type')?.split(';')[0] !== 'application/x-www-form-urlencoded')) {
+    return forbidden();
   }
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
+  if (!['GET', 'HEAD', 'POST'].includes(request.method)) {
     return new Response(null, { status: 405 });
   }
   if (applying) {
     if (admin) return redirect('/admin/');
-    const status = approved ? 'approved' : await getStatus(env.READERS, email);
-    return html(readerPage(email, !approved && status === 'approved' ? 'revoked' : status));
+    if (approved) return html(readerPage(email, 'approved'));
+    const { READER_APP, REQUEST_REPOSITORY, REQUEST_REPOSITORY_ID } = env;
+    if (!READER_APP) return html(notice('現在、閲覧申請の受付を停止しています。', '/request/'), 503);
+    let message: string | undefined;
+    if (request.method === 'POST') {
+      const form = await readForm(request);
+      if (!form) return new Response('Payload too large', { status: 413 });
+      message = form.get('message')?.trim() ?? '';
+      if (message.length > 200) return html(notice('メッセージは200文字以内で入力してください。', '/request/'), 400);
+    }
+    try {
+      const status = await readerRequest({ READER_APP, REQUEST_REPOSITORY, REQUEST_REPOSITORY_ID }, email, message);
+      return html(readerPage(email, status));
+    } catch {
+      if (message !== undefined) return html(readerPage(email, null, message), 503);
+      return html(notice('申請状況を確認できませんでした。時間をおいてもう一度お試しください。', '/request/'), 503);
+    }
   }
   if (url.pathname === '/admin/' || url.pathname === '/admin') {
     return admin ? redirect('https://github.com/' + env.REQUEST_REPOSITORY + '/pulls') : forbidden();

@@ -67,26 +67,24 @@ content repository. The private site omits external embeds, feeds and sitemaps.
 Run `bun run private:check` and `bun run private:test` to check the private
 site and its Worker. The private content repository builds this site's
 `main` on each push to its own `main` and daily. Its workflow supplies the
-Access issuer, two separate application audiences, owner email, D1 database ID,
-repository identity and approved reader IDs. None of these values belong in
-the public checkout.
+Access issuer, separate application audiences, owner email, repository
+identity and approved reader IDs. Keep those values in the private deployment.
 
 ## Reader access
 
 - The Access app for `/request` accepts Google sign-in. Its token is valid
-  only for the application form. D1 stores requests, not authorization.
-- The private repository's hourly workflow uses GitHub Actions OIDC to fetch
-  requests from `/api/reader-requests`. Only that API path skips the interactive
-  Google login. The Worker validates the signed GitHub identity, audience,
-  private repository ID, exact workflow, event and branch before returning data.
+  only for the application form. The Worker uses the verified email to
+  open one pull request in the private repository when the form is submitted.
+  The same branch is reused on retry. An unmerged closed PR records a denial.
+- The Worker authenticates as a private GitHub App installed only on the
+  private repository. It requests short-lived installation tokens with
+  read permissions for status checks and write permissions for submissions.
+  Set `READER_APP` directly as a Worker secret containing JSON with
+  `clientId` and a PKCS#8 PEM `privateKey`. Keep it out of build output and Git.
 - Merging a reader PR adds an email to the private repository's allowlist.
   Deployment updates the Worker's approved IDs and the Access reader group.
-  Closing a PR without merging leaves the allowlist unchanged.
+  To revoke access, remove the reader's file from the main branch.
 - The root Access app requires Google and membership of the reader group.
   The Worker verifies the application token and the deployed list before
   serving articles or assets. Keep Worker-first asset routing enabled.
   Never deploy the generated assets separately.
-
-Initialize the request database with [the schema](private-blog/schema.sql).
-Keep the request and article audiences distinct. Remove the request and sync
-routes from Access before rolling back to a version without these guards.

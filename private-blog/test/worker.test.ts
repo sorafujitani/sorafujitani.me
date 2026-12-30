@@ -1,9 +1,7 @@
-import { Database } from 'bun:sqlite';
-import { afterAll, beforeEach, expect, test } from 'bun:test';
-import type { D1Database } from '@cloudflare/workers-types';
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { afterAll, beforeEach, expect, spyOn, test } from 'bun:test';
+import { exportJWK, exportPKCS8, generateKeyPair, jwtVerify, SignJWT } from 'jose';
 import worker from '../worker';
-import { isSyncJob, pending, queuePath, readerId, recordDecision } from '../readers';
+import { readerId } from '../readers';
 
 const { publicKey, privateKey } = await generateKeyPair('RS256');
 const key = { ...await exportJWK(publicKey), kid: 'test', alg: 'RS256', use: 'sig' };
@@ -17,30 +15,93 @@ const server = Bun.serve({
   },
 });
 
-const db = new Database(':memory:');
-db.run(await Bun.file(new URL('../schema.sql', import.meta.url)).text());
-// Exercise the production schema and SQL using D1's SQLite dialect.
-const readers = {
-  prepare(sql: string) {
-    const query = db.prepare(sql);
-    return {
-      bind: (...args: (string | number)[]) => ({
-        first: (column: string) => (query.get(...args) as Record<string, unknown> | null)?.[column] ?? null,
-        all: () => ({ results: query.all(...args) }),
-        run: () => ({ meta: query.run(...args) }),
-      }),
-    };
-  },
-} as unknown as D1Database;
-
+const app = await generateKeyPair('RS256', { extractable: true });
+const appSecret = JSON.stringify({ clientId: 'test-app', privateKey: await exportPKCS8(app.privateKey) });
 let approvedIds = '';
 let assetReads = 0;
+let branchCreated = false;
+let content = '';
+let pull: { state: string; merged_at: string | null } | undefined;
+let mergedFile = false;
+let attempts = 0;
+let failure = 0;
+let unexpectedChange = false;
+let extraPermissions = false;
+let note = '';
+const nativeFetch = globalThis.fetch;
+const mock = spyOn(globalThis, 'fetch').mockImplementation((async (input, init) => {
+  const request = new Request(input, init);
+  const url = new URL(request.url);
+  if (url.origin === server.url.origin) return nativeFetch(request);
+  expect(url.origin).toBe('https://api.github.com');
+  expect(request.redirect).toBe('manual');
+  const path = url.pathname;
+  const authorization = request.headers.get('Authorization')!;
+  if (path.endsWith('/installation') || path.endsWith('/access_tokens')) {
+    const { payload } = await jwtVerify(authorization.slice(7), app.publicKey, { issuer: 'test-app', algorithms: ['RS256'] });
+    expect(payload.exp! - payload.iat!).toBeLessThanOrEqual(600);
+    if (path === '/repos/test/private-blog/installation') {
+      return Response.json({ id: 17, repository_selection: extraPermissions ? 'all' : 'selected' });
+    }
+    expect(path).toBe('/app/installations/17/access_tokens');
+    const grant = await request.json();
+    const access = grant.permissions.contents;
+    expect(grant).toEqual({ repository_ids: [42], permissions: { contents: access, pull_requests: access } });
+    return Response.json({ token: access });
+  }
+  expect(path.startsWith('/repos/test/private-blog/')).toBe(true);
+  const route = path.slice('/repos/test/private-blog'.length);
+  if (request.method !== 'GET') expect(authorization).toBe('Bearer write');
+  const missing = () => new Response(null, { status: 404 });
+  if (route === '/pulls' && request.method === 'GET') {
+    expect(url.searchParams.get('head')).toBe('test:' + branch);
+    expect(url.searchParams.get('base')).toBe('main');
+    expect(url.searchParams.get('state')).toBe('all');
+    return Response.json(pull ? [pull] : []);
+  }
+  if (route === '/git/ref/heads/main') return Response.json({ object: { sha: 'main-commit' } });
+  if (route === '/git/ref/heads/' + branch) return branchCreated ? Response.json({}) : missing();
+  if (route === '/git/refs') {
+    expect(await request.json()).toEqual({ ref: 'refs/heads/' + branch, sha: 'main-commit' });
+    expect(branchCreated).toBe(false);
+    branchCreated = true;
+    return Response.json({});
+  }
+  if (route === '/contents/' + file) {
+    if (request.method === 'GET') {
+      if (url.searchParams.get('ref') === 'main') return mergedFile ? Response.json({ content }) : missing();
+      expect(url.searchParams.get('ref')).toBe(branch);
+      return content ? Response.json({ content }) : missing();
+    }
+    expect(request.method).toBe('PUT');
+    expect(content).toBe('');
+    const data = await request.json();
+    expect(data.branch).toBe(branch);
+    content = data.content;
+    return Response.json({});
+  }
+  if (route === '/compare/main...' + branch) {
+    return Response.json({ files: [{ filename: unexpectedChange ? 'posts/example.md' : file, status: 'added' }] });
+  }
+  expect(route).toBe('/pulls');
+  expect(request.method).toBe('POST');
+  const data = await request.json();
+  expect(data.head).toBe(branch);
+  expect(data.base).toBe('main');
+  note = data.body;
+  attempts++;
+  if (failure !== 503) pull = { state: 'open', merged_at: null };
+  return failure ? new Response('Internal GitHub details', { status: failure }) : Response.json(pull);
+}) as typeof fetch);
+
 beforeEach(() => {
-  db.run('DELETE FROM readers');
-  approvedIds = '';
-  assetReads = 0;
+  approvedIds = content = note = '';
+  assetReads = attempts = failure = 0;
+  branchCreated = mergedFile = unexpectedChange = extraPermissions = false;
+  pull = undefined;
+  mock.mockClear();
 });
-afterAll(() => { server.stop(true); db.close(); });
+afterAll(() => { mock.mockRestore(); server.stop(true); });
 
 const issuer = server.url.origin;
 const audience = 'private-blog';
@@ -58,11 +119,13 @@ function session(claims = {}) {
 const requestAud = 'request-app';
 const reader = await session();
 const applicant = await session({ aud: requestAud });
-const jobEnv = { READERS: readers, REQUEST_REPOSITORY: 'test/private-blog', REQUEST_REPOSITORY_ID: '42' };
+const branch = 'readers/' + await readerId(email);
+const file = branch + '.json';
+const readerEnv = { REQUEST_REPOSITORY: 'test/private-blog', REQUEST_REPOSITORY_ID: '42' };
 const admin = await session({ email: owner });
 const other = await session({ email: 'someone@example.com' });
 
-function visit(path: string, token?: string, form?: Record<string, string>, source = origin) {
+function visit(path: string, token?: string, form?: Record<string, string>, source = origin, secret = appSecret) {
   const request = new Request(new URL(path, origin), {
     headers: { ...(token && { 'Cf-Access-Jwt-Assertion': token }), ...(form && { Origin: source }) },
     method: form ? 'POST' : 'GET',
@@ -72,7 +135,8 @@ function visit(path: string, token?: string, form?: Record<string, string>, sour
     ACCESS_ISSUER: issuer,
     ACCESS_AUD: audience,
     BLOG_ADMIN_EMAIL: owner,
-    ...jobEnv,
+    ...readerEnv,
+    READER_APP: secret,
     REQUEST_AUD: requestAud,
     READER_IDS: approvedIds,
     ASSETS: { fetch: async () => {
@@ -81,8 +145,6 @@ function visit(path: string, token?: string, form?: Record<string, string>, sour
     } },
   });
 }
-
-
 
 test('an Access user session for this application is required on every route', async () => {
   for (const path of ['/', '/request/', '/admin/', '/blog/diary/', '/_astro/photo.webp', '/_astro/site.css']) {
@@ -93,7 +155,7 @@ test('an Access user session for this application is required on every route', a
   for (const token of [
     await session({ aud: ['other'] }), await session({ iss: 'https://other.example.com' }),
     await session({ exp: 1 }), await session({ email: undefined }), await session({ sub: '' }),
-    await session({ type: 'org' }), 'invalid',
+    await session({ type: 'org' }), await session({ email: 'not-an-email' }), 'invalid',
   ]) expect((await visit('/', token)).status).toBe(403);
   expect(assetReads).toBe(0);
 });
@@ -102,6 +164,8 @@ test('the request application cannot read private assets or pose as the blog own
   const form = await visit('/request/', applicant);
   expect(form.headers.get('Referrer-Policy')).toBe('same-origin');
   expect(await form.text()).toContain('閲覧を申請する');
+  expect(attempts).toBe(0);
+  expect(mock.mock.calls.some(([, options]) => (options?.headers as Record<string, string>)?.Authorization === 'Bearer read')).toBe(true);
   expect((await visit('/request/', reader)).status).toBe(403);
   expect((await visit('/admin/', reader)).status).toBe(403);
   expect((await visit('/admin/', admin)).headers.get('Location')).toBe('https://github.com/test/private-blog/pulls');
@@ -116,27 +180,78 @@ test('the request application cannot read private assets or pose as the blog own
   expect((await visit('/', admin)).status).toBe(200);
 });
 
+test('key rotation can pause requests without affecting approved readers', async () => {
+  for (const form of [undefined, {}]) {
+    const response = await visit('/request/', applicant, form, origin, '');
+    expect(response.status).toBe(503);
+    expect(await response.text()).toContain('受付を停止');
+  }
+  expect(attempts).toBe(0);
+  approvedIds = await readerId(email);
+  expect((await visit('/', reader, undefined, origin, '')).status).toBe(200);
+});
+
 test('requests are bound to verified email, idempotent, and cannot override a denial', async () => {
   expect((await visit('/request/', applicant, { message: 'x'.repeat(201) })).status).toBe(400);
   expect((await visit('/request/', applicant, { message: 'x'.repeat(5000) })).status).toBe(413);
   expect((await visit('/request/', applicant, {}, 'https://other.example.com')).status).toBe(403);
   expect((await visit('/request/', applicant, {}, 'null')).status).toBe(403);
   const form = { email: owner, status: 'approved', message: 'Hello' };
-  expect((await visit('/request/', applicant, form)).status).toBe(303);
+  expect(mock.mock.calls).toHaveLength(0);
+  const submitted = await visit('/request/', applicant, form);
+  expect(submitted.status).toBe(200);
+  expect(await submitted.text()).toContain('承認を待っています');
+  expect(JSON.parse(atob(content))).toEqual({ email });
+  expect(note).toContain('    Hello');
   await visit('/request/', applicant, {});
-  expect((await pending(readers, 0)).results).toEqual([{ id: 1, email, message: 'Hello' }]);
-  expect(await (await visit('/request/', applicant)).text()).toContain('承認を待っています');
-  await recordDecision(readers, 1, 'denied');
+  expect(attempts).toBe(1);
+  pull!.state = 'closed';
   await visit('/request/', applicant, {});
-  expect((await pending(readers, 0)).results).toHaveLength(0);
+  expect(attempts).toBe(1);
   expect(await (await visit('/request/', applicant)).text()).toContain('承認されませんでした');
   expect((await visit('/_astro/image.png', reader)).status).toBe(403);
   expect(assetReads).toBe(0);
 });
 
+test('a failed submission can resume safely, with an escaped message and no leaked errors', async () => {
+  failure = 503;
+  const message = '</textarea><script>Hi</script>';
+  const failed = await visit('/request/', applicant, { message });
+  expect(failed.status).toBe(503);
+  const html = await failed.text();
+  expect(html).toContain('再試行する');
+  expect(html).not.toContain(message);
+  expect(html).not.toContain('Internal GitHub details');
+  expect(content).not.toBe('');
+  failure = 0;
+  expect(await (await visit('/request/', applicant, { message })).text()).toContain('承認を待っています');
+  expect(attempts).toBe(2);
+});
+
+test('concurrent PR creation is reconciled without opening another PR', async () => {
+  failure = 422;
+  expect(await (await visit('/request/', applicant, {})).text()).toContain('承認を待っています');
+  expect(attempts).toBe(1);
+});
+
+test('refuse unexpected repository scope, branch changes, or another reader file', async () => {
+  extraPermissions = true;
+  expect((await visit('/request/', applicant, {})).status).toBe(503);
+  expect(branchCreated).toBe(false);
+  extraPermissions = false;
+  unexpectedChange = true;
+  expect((await visit('/request/', applicant, {})).status).toBe(503);
+  unexpectedChange = false;
+  content = btoa('another reader');
+  expect((await visit('/request/', applicant, {})).status).toBe(503);
+  expect(attempts).toBe(0);
+});
+
 test('only the deployed reader list grants access, and revocation works with an existing session', async () => {
   await visit('/request/', applicant, {});
-  await recordDecision(readers, 1, 'approved');
+  pull = { state: 'closed', merged_at: new Date().toISOString() };
+  mergedFile = true;
+  expect(await (await visit('/request/', applicant)).text()).toContain('承認を反映しています');
   expect((await visit('/blog/diary/', reader)).status).toBe(303);
   expect((await visit('/_astro/style.css', reader)).status).toBe(403);
   approvedIds = await readerId(email);
@@ -149,33 +264,16 @@ test('only the deployed reader list grants access, and revocation works with an 
   }
   expect((await visit('/_astro/photo.webp', other)).status).toBe(403);
   approvedIds = '';
+  mergedFile = false;
   expect((await visit('/blog/diary/', reader)).status).toBe(303);
   expect((await visit('/_astro/photo.webp', reader)).status).toBe(403);
   expect(await (await visit('/request/', applicant)).text()).toContain('取り消されました');
   expect(assetReads).toBe(2);
 });
 
-test('the queue accepts only the private main workflow identity', async () => {
-  for (const token of [undefined, admin, reader, applicant]) {
-    expect((await visit(queuePath, token)).status).toBe(403);
+test('the former sync route requires the normal article session and provides no queue', async () => {
+  for (const token of [undefined, applicant, reader]) {
+    expect((await visit('/api/reader-requests', token)).status).toBe(403);
   }
-  const claims = {
-    iss: 'https://token.actions.githubusercontent.com', aud: origin + queuePath,
-    iat: Math.floor(Date.now() / 1000), repository_id: '42', repository: 'test/private-blog',
-    repository_visibility: 'private', ref: 'refs/heads/main', event_name: 'schedule',
-    workflow_ref: 'test/private-blog/.github/workflows/requests.yml@refs/heads/main',
-  };
-  const keys = createLocalJWKSet({ keys: [key] });
-  async function check(overrides: Record<string, unknown>) {
-    const token = await session({ ...claims, ...overrides });
-    const req = new Request(origin + queuePath, { headers: { Authorization: 'Bearer ' + token } });
-    return isSyncJob(req, jobEnv, keys);
-  }
-  expect(await check({})).toBe(true);
-  expect(await check({ event_name: 'workflow_dispatch' })).toBe(true);
-  for (const invalid of [
-    { repository_id: '21' }, { ref: 'refs/heads/other' }, { workflow_ref: 'deploy' },
-    { event_name: 'pull_request' }, { repository_visibility: 'public' },
-    { iss: issuer }, { aud: 'different-service' }, { exp: 1 },
-  ]) expect(await check(invalid)).toBe(false);
+  expect(assetReads).toBe(0);
 });
