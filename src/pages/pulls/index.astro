@@ -1,12 +1,12 @@
 ---
 import BlogLayout from '@layouts/BlogLayout.astro';
-import { GITHUB_USERNAME, PULLS_HIDDEN_REPOS, PULLS_HIDDEN_ISSUE_REPOS, PULLS_SINCE, PULLS_OWN_REPOS, PULLS_FEATURED_REPOS } from '@lib/constants';
+import { PULLS_SINCE } from '@lib/constants';
 ---
 
 <BlogLayout title="Pulls" description="GitHub Pull Requests and Issues by Sora Fujitani">
   <div class="pulls-container">
     <h1>Pulls</h1>
-    <p class="description">Public GitHub Pull Requests &amp; Issues. <span class="since">since 2025-10</span></p>
+    <p class="description">Public GitHub Pull Requests &amp; Issues. <span class="since">since {PULLS_SINCE.slice(0, 7)}</span></p>
 
     <div id="repos-filter" class="repos-filter" style="display:none;"></div>
 
@@ -34,275 +34,19 @@ import { GITHUB_USERNAME, PULLS_HIDDEN_REPOS, PULLS_HIDDEN_ISSUE_REPOS, PULLS_SI
   </div>
 </BlogLayout>
 
-<script define:vars={{ GITHUB_USERNAME, PULLS_HIDDEN_REPOS, PULLS_HIDDEN_ISSUE_REPOS, PULLS_SINCE, PULLS_OWN_REPOS, PULLS_FEATURED_REPOS }}>
-  const PER_PAGE = 16;
-  const CACHE_TTL = 5 * 60 * 1000;
-  const PR_QUERY = `type:pr+author:${GITHUB_USERNAME}+is:public+created:>=${PULLS_SINCE}`;
-  // Issues filed on repos owned by others (GitHub Search has no qualifier OR)
-  const ISSUE_QUERY = `type:issue+author:${GITHUB_USERNAME}+is:public+created:>=${PULLS_SINCE}+-user:${GITHUB_USERNAME}`;
-  const excludedIssueSources = new Set(
-    PULLS_HIDDEN_ISSUE_REPOS.map((repo) => repo.toLowerCase()),
-  );
-  let currentPage = 1;
-  let totalPages = 1;
-  let activeRepo = null;
-  let allItemsPromise = null;
-  let filtersRendered = false;
+<template id="pull-card">
+  <article class="pr-card">
+    <div class="pr-header">
+      <img alt="" class="pr-avatar" width="20" height="20" loading="lazy" />
+      <a target="_blank" rel="noopener noreferrer" class="pr-repo"></a>
+      <span class="pr-badge"></span>
+    </div>
+    <a target="_blank" rel="noopener noreferrer" class="pr-title"><span class="pr-number"></span></a>
+  </article>
+</template>
 
-  function cacheGet(key) {
-    try {
-      const raw = sessionStorage.getItem(key);
-      if (!raw) return null;
-      const { data, ts } = JSON.parse(raw);
-      if (Date.now() - ts > CACHE_TTL) { sessionStorage.removeItem(key); return null; }
-      return data;
-    } catch { return null; }
-  }
-
-  function cacheSet(key, data) {
-    try { sessionStorage.setItem(key, JSON.stringify({ data, ts: Date.now() })); } catch {}
-  }
-
-  async function cachedFetch(url) {
-    const cached = cacheGet(url);
-    if (cached) return cached;
-    const res = await fetch(url);
-    if (res.status === 403 || res.status === 429) throw new Error('rate_limit');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    cacheSet(url, data);
-    return data;
-  }
-
-  function extractRepo(htmlUrl) {
-    const m = htmlUrl.match(/github\.com\/([^/]+\/[^/]+)\//);
-    return m ? m[1] : '';
-  }
-
-  function isPullRequest(item) {
-    return !!item.pull_request;
-  }
-
-  function itemStatus(item) {
-    if (isPullRequest(item)) {
-      if (item.pull_request?.merged_at) return 'merged';
-      if (item.state === 'open') return 'open';
-      return 'closed';
-    }
-    return item.state === 'open' ? 'issue' : 'closed';
-  }
-
-  function statusLabel(status) {
-    if (status === 'merged') return 'Merged';
-    if (status === 'open') return 'Open';
-    if (status === 'issue') return 'Issue';
-    return 'Closed';
-  }
-
-  function shouldShowItem(item) {
-    const repo = extractRepo(item.html_url);
-    if (!repo) return false;
-    const owner = repo.split('/')[0];
-    if (isPullRequest(item)) {
-      return itemStatus(item) !== 'closed';
-    }
-    // Issues: only on repos owned by others (open and closed)
-    if (owner === GITHUB_USERNAME) return false;
-    if (excludedIssueSources.has(repo.toLowerCase())) return false;
-    return true;
-  }
-
-  function renderCard(item) {
-    const repo = extractRepo(item.html_url);
-    const owner = repo.split('/')[0];
-    const status = itemStatus(item);
-    const number = item.number;
-    const avatarUrl = `https://github.com/${owner}.png?size=40`;
-
-    const card = document.createElement('article');
-    card.className = 'pr-card';
-
-    card.innerHTML = `
-      <div class="pr-header">
-        <img src="${avatarUrl}" alt="${owner}" class="pr-avatar" width="20" height="20" loading="lazy" />
-        <a href="https://github.com/${repo}" target="_blank" rel="noopener noreferrer" class="pr-repo">${repo}</a>
-        <span class="pr-badge pr-badge--${status}">${statusLabel(status)}</span>
-      </div>
-      <a href="${item.html_url}" target="_blank" rel="noopener noreferrer" class="pr-title">
-        ${item.title} <span class="pr-number">#${number}</span>
-      </a>
-    `;
-
-    return card;
-  }
-
-  function updatePagination(page, totalCount) {
-    const pagination = document.getElementById('pulls-pagination');
-    totalPages = Math.ceil(totalCount / PER_PAGE);
-
-    if (totalPages <= 1) {
-      pagination.style.display = 'none';
-      return;
-    }
-
-    pagination.innerHTML = '';
-    for (let i = 1; i <= totalPages; i++) {
-      const btn = document.createElement('button');
-      btn.className = 'pagination-btn' + (i === page ? ' active' : '');
-      btn.dataset.page = i;
-      btn.textContent = i;
-      pagination.appendChild(btn);
-    }
-    pagination.style.display = '';
-  }
-
-  function updateFilterButtons() {
-    document.querySelectorAll('.repo-filter-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.repo === (activeRepo || ''));
-    });
-  }
-
-  function renderRepoFilters(items) {
-    const ownSet = new Set(PULLS_OWN_REPOS);
-    const externalRepos = new Map();
-    PULLS_FEATURED_REPOS.forEach((repo) => {
-      const owner = repo.split('/')[0];
-      externalRepos.set(repo, `https://github.com/${owner}.png?size=40`);
-    });
-    items.forEach((item) => {
-      const repo = extractRepo(item.html_url);
-      const owner = repo.split('/')[0];
-      if (!ownSet.has(repo) && owner !== GITHUB_USERNAME && !externalRepos.has(repo)) {
-        externalRepos.set(repo, `https://github.com/${owner}.png?size=40`);
-      }
-    });
-
-    const container = document.getElementById('repos-filter');
-    container.innerHTML = '';
-
-    const allBtn = document.createElement('button');
-    allBtn.className = 'repo-filter-btn' + (activeRepo ? '' : ' active');
-    allBtn.dataset.repo = '';
-    allBtn.textContent = 'All';
-    container.appendChild(allBtn);
-
-    PULLS_OWN_REPOS.forEach((repo) => {
-      const owner = repo.split('/')[0];
-      const btn = document.createElement('button');
-      btn.className = 'repo-filter-btn' + (activeRepo === repo ? ' active' : '');
-      btn.dataset.repo = repo;
-      btn.innerHTML = `<img src="https://github.com/${owner}.png?size=40" alt="" width="16" height="16" class="repo-filter-icon" loading="lazy" />${repo}`;
-      container.appendChild(btn);
-    });
-
-    const sorted = [...externalRepos.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-    sorted.forEach(([repo, avatarUrl]) => {
-      const btn = document.createElement('button');
-      btn.className = 'repo-filter-btn' + (activeRepo === repo ? ' active' : '');
-      btn.dataset.repo = repo;
-      btn.innerHTML = `<img src="${avatarUrl}" alt="" width="16" height="16" class="repo-filter-icon" loading="lazy" />${repo}`;
-      container.appendChild(btn);
-    });
-
-    container.style.display = '';
-    filtersRendered = true;
-  }
-
-  async function fetchAllSearchPages(query) {
-    const url = (page) =>
-      `https://api.github.com/search/issues?q=${query}&sort=created&order=desc&per_page=100&page=${page}`;
-    const first = await cachedFetch(url(1));
-    const items = [...(first.items || [])];
-    const extraPages = Math.min(Math.ceil((first.total_count || 0) / 100), 10) - 1;
-    for (let page = 2; page <= extraPages + 1; page++) {
-      const data = await cachedFetch(url(page));
-      items.push(...(data.items || []));
-    }
-    return items;
-  }
-
-  async function loadAllItems() {
-    if (!allItemsPromise) {
-      allItemsPromise = (async () => {
-        const [prs, issues] = await Promise.all([
-          fetchAllSearchPages(PR_QUERY),
-          fetchAllSearchPages(ISSUE_QUERY),
-        ]);
-        const hiddenSet = new Set(PULLS_HIDDEN_REPOS);
-        const seen = new Set();
-        const merged = [...prs, ...issues].filter((item) => {
-          if (seen.has(item.id)) return false;
-          seen.add(item.id);
-          const repo = extractRepo(item.html_url);
-          return !hiddenSet.has(repo) && shouldShowItem(item);
-        });
-        merged.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-        return merged;
-      })().catch((e) => {
-        allItemsPromise = null;
-        throw e;
-      });
-    }
-    return allItemsPromise;
-  }
-
-  async function fetchPulls(page) {
-    currentPage = page || 1;
-    const loading = document.getElementById('pulls-loading');
-    const error = document.getElementById('pulls-error');
-    const list = document.getElementById('pulls-list');
-    const pagination = document.getElementById('pulls-pagination');
-
-    loading.style.display = '';
-    error.style.display = 'none';
-    list.style.display = 'none';
-    pagination.style.display = 'none';
-
-    try {
-      const all = await loadAllItems();
-      if (!filtersRendered) renderRepoFilters(all);
-
-      const filtered = activeRepo
-        ? all.filter((item) => extractRepo(item.html_url) === activeRepo)
-        : all;
-      const start = (currentPage - 1) * PER_PAGE;
-      const items = filtered.slice(start, start + PER_PAGE);
-
-      list.innerHTML = '';
-      items.forEach((item) => list.appendChild(renderCard(item)));
-
-      loading.style.display = 'none';
-      list.style.display = '';
-      updatePagination(currentPage, filtered.length);
-
-      if (currentPage > 1) window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (e) {
-      console.error('Failed to fetch pulls:', e);
-      loading.style.display = 'none';
-      error.querySelector('p').textContent = e.message === 'rate_limit'
-        ? 'API rate limit exceeded. Please wait a moment.'
-        : 'Failed to load pull requests.';
-      error.style.display = '';
-    }
-  }
-
-  document.getElementById('retry-btn').addEventListener('click', () => fetchPulls(currentPage));
-
-  document.getElementById('pulls-pagination').addEventListener('click', (e) => {
-    const btn = e.target.closest('.pagination-btn');
-    if (btn) fetchPulls(Number(btn.dataset.page));
-  });
-
-  document.getElementById('repos-filter').addEventListener('click', (e) => {
-    const btn = e.target.closest('.repo-filter-btn');
-    if (!btn) return;
-    const repo = btn.dataset.repo;
-    activeRepo = repo || null;
-    updateFilterButtons();
-    fetchPulls(1);
-  });
-
-  fetchPulls(1);
+<script>
+  import '../../scripts/pulls';
 </script>
 
 <style>

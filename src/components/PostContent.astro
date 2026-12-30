@@ -12,14 +12,16 @@ interface Props {
     tags?: string[];
   };
   headings: Heading[];
+  unlisted?: boolean;
 }
 
-const { data, headings } = Astro.props;
+const { data, headings, unlisted } = Astro.props;
 const formattedDate = formatDate(data.pubDate);
 const formattedUpdatedDate = data.updatedDate ? formatDate(data.updatedDate) : null;
 ---
 
 <header class="post-header">
+  {unlisted && <div class="unlisted-badge" aria-label="Unlisted page">Unlisted · 一覧非掲載</div>}
   <h1>{data.title}</h1>
   <div class="post-meta">
     <time datetime={data.pubDate.toISOString()}>{formattedDate}</time>
@@ -54,6 +56,19 @@ const formattedUpdatedDate = data.updatedDate ? formatDate(data.updatedDate) : n
     margin-bottom: 48px;
     padding-bottom: 32px;
     border-bottom: 1px solid var(--color-border);
+  }
+
+  .unlisted-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    margin-bottom: 16px;
+    background: var(--color-unlisted-bg);
+    border: 1px solid var(--color-unlisted-border);
+    border-radius: 4px;
+    color: var(--color-unlisted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
   }
 
   h1 {

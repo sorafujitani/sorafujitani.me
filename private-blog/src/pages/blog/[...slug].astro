@@ -1,12 +1,12 @@
 ---
 import { render, type CollectionEntry } from 'astro:content';
 import PostContent from '@components/PostContent.astro';
+import { postPath } from '@lib/articles';
 import Layout from '../../Layout.astro';
 import { getPosts } from '../../posts';
 
 export async function getStaticPaths() {
-  const posts = await getPosts();
-  return posts.map(post => ({ params: { slug: post.id }, props: { post } }));
+  return (await getPosts()).map(postPath);
 }
 
 interface Props {

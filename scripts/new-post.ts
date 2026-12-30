@@ -1,62 +1,39 @@
 #!/usr/bin/env bun
-
-/**
- * 新しいブログ記事のテンプレートを生成するスクリプト
- *
- * 使い方:
- *   bun run new-post "記事タイトル"
- *   bun run new-post "記事タイトル" --slug custom-slug
- */
-
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
+import { parseArgs } from 'node:util';
 import { postsDir, siteRoot } from '../private-blog/paths';
 
-const args = process.argv.slice(2);
-const privatePost = args[0] === '--private';
-if (privatePost) args.shift();
+const directories = { public: join(siteRoot, 'src/content/blog'), private: postsDir };
 
-if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
-  console.log(`
-使い方:
-  bun run new-post "記事タイトル"
-  bun run new-post "記事タイトル" --slug custom-slug
-
-例:
-  bun run new-post "TypeScriptの型システムについて"
-  bun run new-post "新機能リリース" --slug new-feature-release
-
-オプション:
-  --slug    カスタムスラッグを指定（省略時は自動生成）
-  --help    このヘルプを表示
-  `);
-  process.exit(0);
+function defaultSlug(title: string, date: string) {
+  const slug = title.toLowerCase().replace(/[^\w\s-]/g, '').replace(/[\s-]+/g, '-').replace(/^-|-$/g, '');
+  return /[a-z]/.test(slug) ? slug : `post-${date}`;
 }
 
-const title = args[0];
-const dateStr = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
-const generated = title.toLowerCase()
-  .replace(/[^\w\s-]/g, '')
-  .replace(/[\s-]+/g, '-')
-  .replace(/^-|-$/g, '');
-const slugIndex = args.indexOf('--slug');
-const slug = slugIndex === -1
-  ? (/[a-z]/.test(generated) ? generated : `post-${dateStr}`)
-  : args[slugIndex + 1];
-if (!title.trim() || !slug || !/^[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]*$/u.test(slug)) {
-  console.error('タイトルと有効なスラッグを指定してください（例: --slug first-post）');
-  process.exit(1);
-}
+export async function createPost(args: string[], paths = directories, now = new Date()) {
+  const { positionals, values } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { private: { type: 'boolean' }, slug: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+  });
+  if (values.help || (!positionals.length && values.slug === undefined)) return;
+  const [title] = positionals;
+  if (positionals.length !== 1 || !title.trim()) throw new Error('記事タイトルを1つ指定してください。');
 
-const directory = privatePost ? postsDir : join(siteRoot, 'src/content/blog');
-const template = privatePost
-  ? (await readFile(join(directory, '_template.md'), 'utf8'))
-      .replace(/^title:.*$/m, () => `title: ${JSON.stringify(title)}`)
-      .replace(/^pubDate:.*$/m, `pubDate: ${dateStr}`)
-  : `---
+  const date = now.toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
+  const slug = values.slug ?? defaultSlug(title, date);
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]*$/u.test(slug)) throw new Error('有効なスラッグを指定してください（例: --slug first-post）');
+
+  const directory = values.private ? paths.private : paths.public;
+  const content = values.private
+    ? (await readFile(join(directory, '_template.md'), 'utf8'))
+        .replace(/^title:.*$/m, () => `title: ${JSON.stringify(title)}`)
+        .replace(/^pubDate:.*$/m, `pubDate: ${date}`)
+    : `---
 title: ${JSON.stringify(title)}
 description: ""
-pubDate: ${dateStr}
+pubDate: ${date}
 tags: []
 draft: false
 ---
@@ -66,18 +43,26 @@ draft: false
 ここに記事の内容を書きます。
 `;
 
-const filePath = relative(process.cwd(), join(directory, `${slug}.md`));
-
-try {
-  await writeFile(filePath, template, { flag: 'wx' });
-} catch (error) {
-  if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
-  console.error(`❌ エラー: ${filePath} は既に存在します`);
-  process.exit(1);
+  const file = join(directory, `${slug}.md`);
+  await writeFile(file, content, { flag: 'wx' });
+  return { title, slug, file };
 }
 
-console.log(`✅ 新しい記事を作成しました: ${filePath}`);
-console.log(`📝 タイトル: ${title}`);
-console.log(`🔗 スラッグ: ${slug}`);
-console.log(`\n次のコマンドで編集できます:`);
-console.log(`  code ${filePath}`);
+if (import.meta.main) {
+  try {
+    const post = await createPost(process.argv.slice(2));
+    if (post) {
+      const path = relative(process.cwd(), post.file);
+      console.log(`新しい記事を作成しました: ${path}\nタイトル: ${post.title}\nスラッグ: ${post.slug}\n\n  code ${path}`);
+    } else {
+      console.log('使い方: bun run new-post "記事タイトル" [--slug first-post]');
+    }
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+      console.error('同じスラッグの記事が既に存在します。--slug で別の名前を指定してください。');
+    } else {
+      console.error(error instanceof Error ? error.message : error);
+    }
+    process.exitCode = 1;
+  }
+}

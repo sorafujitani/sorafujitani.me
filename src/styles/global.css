@@ -1,4 +1,10 @@
 .sora-theme {
+  --color-copy-success: #22c55e;
+  --color-embed-bg: #1c2128;
+  --color-unlisted: #ffc800;
+  --color-unlisted-bg: rgb(255 200 0 / 12%);
+  --color-unlisted-border: rgb(255 200 0 / 35%);
+
   /* Syntax Highlighting Colors - Cyan/White theme */
   --syntax-keyword: #00d8ff;
   --syntax-function: #79c0ff;

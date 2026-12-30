@@ -1,6 +1,7 @@
 import { defineCollection } from 'astro:content';
 import { z } from 'astro/zod';
 import { glob } from 'astro/loaders';
+import { SITE_NAME } from './lib/constants';
 
 const aboutCollection = defineCollection({
   loader: glob({ pattern: '**/*.{md,mdx}', base: './src/content/about' }),
@@ -9,16 +10,19 @@ const aboutCollection = defineCollection({
   }),
 });
 
+const article = z.object({
+  title: z.string(),
+  description: z.string(),
+  pubDate: z.coerce.date(),
+  updatedDate: z.coerce.date().optional(),
+  author: z.string().default(SITE_NAME),
+  tags: z.array(z.string()).optional(),
+  draft: z.boolean().default(false),
+});
+
 const blogCollection = defineCollection({
   loader: glob({ pattern: '**/*.{md,mdx}', base: './src/content/blog' }),
-  schema: z.object({
-    title: z.string(),
-    description: z.string(),
-    pubDate: z.coerce.date(),
-    updatedDate: z.coerce.date().optional(),
-    author: z.string().default('Sora Fujitani'),
-    tags: z.array(z.string()).optional(),
-    draft: z.boolean().default(false),
+  schema: article.extend({
     pinned: z.boolean().default(false),
     externalUrl: z.url().optional(),
   }),
@@ -38,15 +42,7 @@ const talksCollection = defineCollection({
 
 const privateCollection = defineCollection({
   loader: glob({ pattern: '**/*.{md,mdx}', base: './src/content/private' }),
-  schema: z.object({
-    title: z.string(),
-    description: z.string(),
-    pubDate: z.coerce.date(),
-    updatedDate: z.coerce.date().optional(),
-    author: z.string().default('Sora Fujitani'),
-    tags: z.array(z.string()).optional(),
-    draft: z.boolean().default(false),
-  }),
+  schema: article,
 });
 
 export const collections = {

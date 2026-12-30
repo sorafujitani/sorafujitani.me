@@ -1,5 +1,5 @@
 ---
-import ogs from 'open-graph-scraper';
+import { linkPreview } from '@lib/link-preview';
 
 interface Props {
   url: string;
@@ -7,26 +7,7 @@ interface Props {
 
 const { url } = Astro.props;
 
-let ogData = {
-  title: url,
-  description: '',
-  image: '',
-  siteName: '',
-};
-
-try {
-  const { result } = await ogs({ url });
-  if (result.success) {
-    ogData = {
-      title: result.ogTitle || result.twitterTitle || url,
-      description: result.ogDescription || result.twitterDescription || '',
-      image: result.ogImage?.[0]?.url || result.twitterImage?.[0]?.url || '',
-      siteName: result.ogSiteName || new URL(url).hostname,
-    };
-  }
-} catch (error) {
-  console.error('Failed to fetch OGP data:', error);
-}
+const ogData = await linkPreview(url);
 ---
 
 <a href={url} target="_blank" rel="noopener noreferrer" class="link-card">

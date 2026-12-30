@@ -51,14 +51,7 @@ const latestPosts = allPosts.slice(0, 5);
       </div>
       <div class="posts">
         {latestPosts.map(post => (
-          <BlogCard
-            title={post.data.title}
-            description={post.data.description}
-            pubDate={post.data.pubDate}
-            slug={post.slug}
-            pinned={post.data.pinned}
-            externalUrl={post.data.externalUrl}
-          />
+          <BlogCard {...post} />
         ))}
       </div>
     </section>

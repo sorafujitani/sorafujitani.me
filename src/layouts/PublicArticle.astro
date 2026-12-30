@@ -1,0 +1,220 @@
+---
+import { render, type CollectionEntry } from 'astro:content';
+import Breadcrumb from '@components/Breadcrumb.astro';
+import StructuredData from '@components/StructuredData.astro';
+import PostContent from '@components/PostContent.astro';
+import PostFooter from '@components/PostFooter.astro';
+import { SITE_URL } from '@lib/constants';
+import BlogLayout from './BlogLayout.astro';
+
+interface Props {
+  post: CollectionEntry<'blog'> | CollectionEntry<'private'>;
+}
+
+const { post } = Astro.props;
+const { data, id } = post;
+const { Content, headings } = await render(post);
+const unlisted = post.collection === 'private';
+const path = `/${post.collection}/${id}`;
+const postUrl = new URL(path, Astro.site ?? SITE_URL).href;
+const image = `/og/${id}.png`;
+---
+
+<BlogLayout title={data.title} description={data.description} image={image} noindex={unlisted}>
+  {!unlisted && (
+    <StructuredData
+      type="Article"
+      title={data.title}
+      description={data.description}
+      publishedDate={data.pubDate}
+      updatedDate={data.updatedDate}
+      author={data.author}
+      image={image}
+      url={postUrl}
+    />
+  )}
+  <article class="blog-post">
+    {!unlisted && (
+      <Breadcrumb items={[{ name: 'Blog', url: '/blog' }, { name: data.title, url: path }]} />
+    )}
+    <PostContent data={data} headings={headings} unlisted={unlisted}><Content /></PostContent>
+    <PostFooter postUrl={postUrl} title={data.title} unlisted={unlisted} />
+  </article>
+</BlogLayout>
+
+<style>
+  .blog-post {
+    max-width: 680px;
+  }
+
+  /* GitHub Embed Card */
+  .blog-post :global(.github-embed) {
+    margin: 0 0 24px 0;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .blog-post :global(.github-embed-header) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--color-embed-bg);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .blog-post :global(.github-embed-icon) {
+    color: var(--color-text-muted);
+    flex-shrink: 0;
+  }
+
+  .blog-post :global(.github-embed-meta) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .blog-post :global(.github-embed-link) {
+    color: var(--color-accent) !important;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .blog-post :global(.github-embed-link:hover) {
+    text-decoration: underline !important;
+  }
+
+  .blog-post :global(.github-embed-line-info) {
+    color: var(--color-text-muted);
+    font-size: 12px;
+  }
+
+  /* Tweet Embed */
+  .blog-post :global(.tweet-embed) {
+    display: flex;
+    justify-content: center;
+    margin: 24px 0;
+  }
+
+  .blog-post :global(.tweet-embed .twitter-tweet) {
+    margin: 0 !important;
+  }
+
+  /* Link Card */
+  .blog-post :global(.link-card) {
+    display: block;
+    background: var(--color-tag-bg);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    overflow: hidden;
+    text-decoration: none !important;
+    margin: 24px 0;
+    transition: border-color 0.2s ease;
+  }
+
+  .blog-post :global(.link-card:hover) {
+    border-color: var(--color-accent);
+  }
+
+  .blog-post :global(.link-card-content) {
+    display: flex;
+    gap: 20px;
+    padding: 20px;
+  }
+
+  .blog-post :global(.link-card-text) {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .blog-post :global(.link-card-title) {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--color-heading) !important;
+    margin: 0 0 10px 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.4;
+    text-decoration: none !important;
+  }
+
+  .blog-post :global(.link-card-description) {
+    font-size: 14px;
+    color: var(--color-text-muted) !important;
+    margin: 0 0 12px 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.6;
+    text-decoration: none !important;
+  }
+
+  .blog-post :global(.link-card-url) {
+    font-size: 13px;
+    color: var(--color-text-muted) !important;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-code);
+    text-decoration: none !important;
+  }
+
+  .blog-post :global(.link-card-image) {
+    width: 140px;
+    height: 140px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--color-tag-bg);
+  }
+
+  .blog-post :global(.link-card-image img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .blog-post :global(.github-embed pre) {
+    margin: 0 !important;
+    border-radius: 0 !important;
+    border: none !important;
+    white-space: pre !important;
+    word-wrap: normal !important;
+    overflow-x: auto;
+  }
+
+  @media (max-width: 768px) {
+    .blog-post :global(.link-card-content) {
+      flex-direction: column-reverse;
+      padding: 16px;
+    }
+
+    .blog-post :global(.link-card-image) {
+      width: 100%;
+      height: 200px;
+    }
+
+    .blog-post :global(.link-card-title) {
+      font-size: 16px;
+    }
+
+    .blog-post :global(.link-card-description) {
+      font-size: 13px;
+    }
+  }
+</style>

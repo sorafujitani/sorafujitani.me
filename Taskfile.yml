@@ -5,6 +5,14 @@ tasks:
     desc: Start dev server
     cmd: vp run dev
 
+  check:
+    desc: Check the public site
+    cmd: vp run check
+
+  test:
+    desc: Test the site and private Worker
+    cmd: vp run test
+
   build:
     desc: Build for production
     cmd: vp run build

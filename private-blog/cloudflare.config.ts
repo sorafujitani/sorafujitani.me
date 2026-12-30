@@ -1,10 +1,11 @@
 import { bindings, defineConfig } from 'cf/config';
+import { emailAddress } from './reader-identity';
 import { notificationSender, siteDomain } from './site';
 
 const { ACCESS_ISSUER, ACCESS_AUD, REQUEST_AUD, BLOG_ADMIN_EMAIL, REQUEST_REPOSITORY, REQUEST_REPOSITORY_ID, READER_IDS } = process.env;
 if (!ACCESS_ISSUER || !ACCESS_AUD) throw new Error('Set ACCESS_ISSUER and ACCESS_AUD for the private blog.');
 if (!BLOG_ADMIN_EMAIL?.trim()) throw new Error('Set BLOG_ADMIN_EMAIL.');
-const owner = BLOG_ADMIN_EMAIL.trim().toLowerCase();
+const owner = emailAddress(BLOG_ADMIN_EMAIL);
 
 if (!REQUEST_AUD || REQUEST_AUD === ACCESS_AUD || !REQUEST_REPOSITORY ||
     !REQUEST_REPOSITORY_ID || !/^[1-9]\d*$/.test(REQUEST_REPOSITORY_ID) || READER_IDS === undefined) {

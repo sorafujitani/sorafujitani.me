@@ -38,6 +38,9 @@ jobs:
       - name: Type check
         run: vp run check
 
+      - name: Test site and Worker
+        run: vp run test
+
       - name: Build
         run: vp run build
 

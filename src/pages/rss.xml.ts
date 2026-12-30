@@ -1,17 +1,16 @@
+import { listed, newestFirst } from '@lib/articles';
+import { SITE_URL } from '@lib/constants';
 import rss from '@astrojs/rss';
 import { getCollection } from 'astro:content';
 import type { APIContext } from 'astro';
 
 export async function GET(context: APIContext) {
-  const posts = await getCollection('blog');
-  const sortedPosts = posts
-    .filter(post => !post.data.draft)
-    .sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime());
+  const sortedPosts = listed(await getCollection('blog')).sort((a, b) => newestFirst(a.data, b.data));
 
   return rss({
     title: 'Sora Fujitani Blog',
     description: 'sora fujitani portfolio site',
-    site: context.site || 'https://sorafujitani.me',
+    site: context.site || SITE_URL,
     items: sortedPosts.map(post => ({
       title: post.data.title,
       pubDate: post.data.pubDate,

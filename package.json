@@ -19,6 +19,7 @@
     "private:deploy:check": "cd private-blog && cf deploy --prebuilt --dry-run",
     "private:deploy": "cd private-blog && cf deploy --prebuilt",
     "new-post": "bun run scripts/new-post.ts",
+    "test": "bun test ./test ./private-blog/test",
     "check": "astro check"
   },
   "dependencies": {

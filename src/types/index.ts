@@ -12,3 +12,9 @@ export interface BlogCardProps {
   pinned?: boolean;
   externalUrl?: string;
 }
+
+export interface Post extends BlogCardProps {
+  tags?: string[];
+}
+
+export type SearchEntry = Pick<Post, 'slug' | 'title' | 'description' | 'tags' | 'externalUrl'>;

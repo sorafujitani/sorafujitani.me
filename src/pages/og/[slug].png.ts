@@ -1,25 +1,16 @@
 import { readFileSync } from 'node:fs';
 import type { APIRoute, GetStaticPaths } from 'astro';
-import { getCollection } from 'astro:content';
+import { blogArticles, unlistedArticles } from '@lib/posts';
 import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
 
 export const getStaticPaths: GetStaticPaths = async () => {
-  const blogPosts = await getCollection('blog');
-  const privatePosts = await getCollection('private');
-  const blogParams = blogPosts
-    .filter(post => !post.data.externalUrl)
-    .map((post) => ({
-      params: { slug: post.id },
-      props: { title: post.data.title, tags: post.data.tags || [] },
-    }));
-  const privateParams = privatePosts
-    .filter(post => !blogPosts.some(b => b.id === post.id))
-    .map((post) => ({
-      params: { slug: post.id },
-      props: { title: post.data.title, tags: post.data.tags || [] },
-    }));
-  return [...blogParams, ...privateParams];
+  const [blog, unlisted] = await Promise.all([blogArticles(), unlistedArticles()]);
+  const ids = new Set(blog.map(post => post.id));
+  return [...blog, ...unlisted.filter(post => !ids.has(post.id))].map(({ id, data }) => ({
+    params: { slug: id },
+    props: { title: data.title, tags: data.tags ?? [] },
+  }));
 };
 
 const fontDataLatin = readFileSync(

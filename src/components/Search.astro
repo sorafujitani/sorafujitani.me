@@ -39,7 +39,8 @@
 </dialog>
 
 <script>
-  import type { SearchEntry } from '../pages/search.json';
+  import type { SearchEntry } from '@types';
+  import { matchesSearch } from '@lib/articles';
 
   const modal = document.querySelector<HTMLDialogElement>('.search-modal')!;
   const input = modal.querySelector('input')!;
@@ -55,8 +56,7 @@
     if (!query || !posts) return;
 
     for (const post of posts) {
-      const fields = [post.title, post.description, ...(post.tags ?? [])];
-      if (!fields.some(field => field.toLowerCase().includes(query))) continue;
+      if (!matchesSearch(post, query)) continue;
 
       const link = hit.content.querySelector('a')!.cloneNode(true) as HTMLAnchorElement;
       link.href = post.externalUrl ?? `/blog/${post.slug}/`;

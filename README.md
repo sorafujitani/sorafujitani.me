@@ -15,6 +15,7 @@ vp run dev
 | --------------------- | -------------------------------------------------- |
 | `vp run dev:bundled`  | Start Astro's bundled development server           |
 | `vp run check`        | Check Astro and TypeScript files                   |
+| `vp run test`         | Run the site and private Worker tests offline      |
 | `vp run build`        | Build the site and prepare Cloudflare Build Output |
 | `vp run preview`      | Preview the production site locally                |
 | `vp run new-post`     | Create a blog post                                 |
@@ -22,6 +23,21 @@ vp run dev
 | `vp run deploy`       | Deploy the prepared build to Workers               |
 
 The build writes static files to `dist/`. `scripts/prepare-cloudflare.ts` uses Cloudflare's official Build Output utilities to copy those files and the configuration into `.cloudflare/output/v1/`. No SSR adapter, Worker entrypoint, or Wrangler installation is needed.
+
+## Testing and content boundaries
+
+Run `task check`, `task test`, and `task build` in this checkout. The tests use
+temporary posts, local signing keys and simulated HTTP responses. They require
+no credentials, private repository, live email service or GitHub installation.
+
+- `src/lib/feeds.ts` loads Zenn and note. `src/lib/articles.ts` handles listing,
+  sorting and search. RSS uses only local entries. The public site's `draft: true`
+  hides an entry from lists, search and RSS. Its direct URL and OG image still exist.
+- `PublicArticle.astro` renders public and unlisted articles. The unlisted
+  `/private/` pages keep their copy-only footer and noindex metadata.
+- The separate private site shares `PostContent.astro` and the Markdown settings.
+  `private-blog/publication.ts` filters out drafts before Astro processes images.
+  Its production build requires an explicit `draft: false`.
 
 ## Static assets
 
@@ -67,7 +83,9 @@ production build. Keep all private articles and images in the content repository
 The private site omits external embeds, feeds and sitemaps.
 
 Run `bun run private:check` and `bun run private:test` to check the private
-site and its Worker. The private content repository builds this site's
+site and its Worker. Run `task test` in the content repository to also verify
+reader synchronization. Both use `private-blog/reader-identity.ts` to normalize
+email addresses and calculate the reader IDs. The private content repository builds this site's
 `main` on each push to its own `main` and daily. Its workflow supplies the
 Access issuer, separate application audiences, owner email, repository
 identity and approved reader IDs. Keep those values in the private deployment.
