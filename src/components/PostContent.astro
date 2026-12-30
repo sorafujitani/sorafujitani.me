@@ -1,0 +1,175 @@
+---
+import { formatDate } from '@lib/date';
+import type { Heading } from '@types';
+import TableOfContents from './TableOfContents.astro';
+
+interface Props {
+  data: {
+    title: string;
+    pubDate: Date;
+    updatedDate?: Date;
+    author?: string;
+    tags?: string[];
+  };
+  headings: Heading[];
+}
+
+const { data, headings } = Astro.props;
+const formattedDate = formatDate(data.pubDate);
+const formattedUpdatedDate = data.updatedDate ? formatDate(data.updatedDate) : null;
+---
+
+<header class="post-header">
+  <h1>{data.title}</h1>
+  <div class="post-meta">
+    <time datetime={data.pubDate.toISOString()}>{formattedDate}</time>
+    {formattedUpdatedDate && (
+      <>
+        <span class="separator">•</span>
+        <span class="updated">更新: {formattedUpdatedDate}</span>
+      </>
+    )}
+    {data.author && (
+      <>
+        <span class="separator">•</span>
+        <span class="author">{data.author}</span>
+      </>
+    )}
+  </div>
+  {data.tags && data.tags.length > 0 && (
+    <div class="tags">
+      {data.tags.map(tag => (
+        <span class="tag">{tag}</span>
+      ))}
+    </div>
+  )}
+</header>
+<TableOfContents headings={headings} />
+<div class="post-content sora-prose">
+  <slot />
+</div>
+
+<style>
+  .post-header {
+    margin-bottom: 48px;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  h1 {
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.2;
+    margin: 0 0 16px 0;
+    color: var(--color-heading);
+  }
+
+  .post-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    color: var(--color-text-muted);
+  }
+
+  .separator {
+    color: var(--color-text-muted);
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .tag {
+    display: inline-block;
+    padding: 4px 12px;
+    background: var(--color-tag-bg);
+    color: var(--color-text-secondary);
+    font-size: 14px;
+    border-radius: 16px;
+  }
+
+  .post-content :global(pre[data-filename]) {
+    padding-top: 40px;
+  }
+
+  .post-content :global(pre[data-filename])::before {
+    content: attr(data-filename);
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    padding: 8px 16px;
+    background: var(--color-tag-bg);
+    color: var(--color-text-muted);
+    font-size: 13px;
+    font-family: var(--font-code);
+    border-radius: 8px 8px 0 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  /* Syntax Highlighting */
+  .post-content :global(pre code .keyword),
+  .post-content :global(pre code .import),
+  .post-content :global(pre code .export),
+  .post-content :global(pre code .from),
+  .post-content :global(pre code .return),
+  .post-content :global(pre code .if),
+  .post-content :global(pre code .for),
+  .post-content :global(pre code .const),
+  .post-content :global(pre code .let),
+  .post-content :global(pre code .var),
+  .post-content :global(pre code .function),
+  .post-content :global(pre code .async),
+  .post-content :global(pre code .await),
+  .post-content :global(pre code .try),
+  .post-content :global(pre code .catch),
+  .post-content :global(pre code .throw) {
+    color: var(--syntax-keyword);
+    font-weight: 500;
+  }
+
+  .post-content :global(pre code .function-name),
+  .post-content :global(pre code .method) {
+    color: var(--syntax-function);
+  }
+
+  .post-content :global(pre code .string),
+  .post-content :global(pre code .template-string) {
+    color: var(--syntax-string);
+  }
+
+  .post-content :global(pre code .number),
+  .post-content :global(pre code .boolean) {
+    color: var(--syntax-number);
+  }
+
+  .post-content :global(pre code .comment) {
+    color: var(--syntax-comment);
+    font-style: italic;
+  }
+
+  .post-content :global(pre code .operator),
+  .post-content :global(pre code .punctuation) {
+    color: var(--syntax-operator);
+  }
+
+  .post-content :global(pre code .variable),
+  .post-content :global(pre code .parameter) {
+    color: var(--syntax-variable);
+  }
+
+  .post-content :global(pre code .constant),
+  .post-content :global(pre code .class-name) {
+    color: var(--syntax-constant);
+  }
+
+  @media (max-width: 768px) {
+    h1 {
+      font-size: 28px;
+    }
+  }
+</style>

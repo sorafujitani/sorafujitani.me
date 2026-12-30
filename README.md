@@ -49,3 +49,23 @@ vp run deploy
 ```
 
 `deploy` does not rebuild. Always build first; `task deploy` does this automatically.
+
+## Private blog
+
+The second Astro entry point in `private-blog/` shares the post card, article layout,
+table of contents, Markdown formatting, fonts and styles with the public site.
+It has a separate build directory and an Access-protected Worker. The public build
+requires only this repository and never loads the private collection. Existing
+unlisted pages under `/private/` remain part of the public site.
+
+For local development, check out the private content repository as a sibling
+directory named `private.sorafujitani.me`. Run `bun run private:dev` here to
+preview its `posts/` directory on the loopback interface. Only articles with
+an explicit `draft: false` appear. Keep all private articles and images in the
+content repository. The private site omits external embeds, feeds and sitemaps.
+
+Run `bun run private:check` and `bun run private:test` to check the private
+site and its Worker. The content repository's workflow checks out this site's
+`main` on each push to its own `main` and daily. It supplies `ACCESS_ISSUER`
+and `ACCESS_AUD` for `bun run private:build`, validates the bundle with
+`bun run private:deploy:check`, then deploys only the private Worker.

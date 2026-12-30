@@ -1,0 +1,37 @@
+---
+import Layout from '../Layout.astro';
+import BlogCard from '@components/BlogCard.astro';
+import { getPosts } from '../posts';
+
+const posts = await getPosts();
+---
+<Layout>
+  <h1>記事一覧</h1>
+  {posts.length === 0 && (
+    <div class="empty">
+      <svg width="96" height="86" viewBox="0 0 96 86" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none" aria-hidden="true">
+        <path d="M21 72V16a6 6 0 0 1 6-6h43v56H27a6 6 0 0 0-6 6Z" fill="var(--color-tag-bg)" />
+        <path d="M21 72a6 6 0 0 0 6 6h44M31 10v56M68 66v12m-41-6h40M43 27h17m-17 8h10" />
+        <path d="M53 10v9l5-3 5 3v-9" fill="currentColor" />
+        <rect x="57" y="50" width="25" height="21" rx="5" fill="var(--color-code-bg)" />
+        <path d="M62 50v-4a7.5 7.5 0 0 1 15 0v4m-7.5 9v4" />
+      </svg>
+      <p>まだ記事がありません。</p>
+    </div>
+  )}
+  {posts.map(post => (
+    <BlogCard
+      title={post.data.title}
+      description={post.data.description}
+      pubDate={post.data.pubDate}
+      slug={post.id}
+    />
+  ))}
+</Layout>
+
+<style>
+  h1 { margin-bottom: 10px; }
+  .empty { text-align: center; padding: clamp(64px, 12vh, 120px) 0; }
+  .empty svg { color: var(--color-accent); }
+  .empty p { margin: 20px 0 0; color: var(--color-text-secondary); }
+</style>

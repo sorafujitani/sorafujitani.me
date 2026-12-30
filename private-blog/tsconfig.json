@@ -1,0 +1,14 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "include": [".astro/types.d.ts", "**/*"],
+  "exclude": ["dist", ".cloudflare"],
+  "compilerOptions": {
+    "types": ["bun"],
+    "paths": {
+      "@components/*": ["../src/components/*"],
+      "@lib/*": ["../src/lib/*"],
+      "@types": ["../src/types/index.ts"],
+      "@styles/*": ["../src/styles/*"]
+    }
+  }
+}

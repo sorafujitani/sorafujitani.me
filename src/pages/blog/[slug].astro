@@ -4,7 +4,7 @@ import type { CollectionEntry } from 'astro:content';
 import BlogLayout from '@layouts/BlogLayout.astro';
 import Breadcrumb from '@components/Breadcrumb.astro';
 import StructuredData from '@components/StructuredData.astro';
-import TableOfContents from './_components/TableOfContents.astro';
+import PostContent from '@components/PostContent.astro';
 
 export async function getStaticPaths() {
   const posts = await getCollection('blog');
@@ -23,16 +23,12 @@ interface Props {
 const { post } = Astro.props;
 const { Content, headings } = await render(post);
 
-import { formatDate } from '@lib/date';
 import { SITE_URL } from '@lib/constants';
 
 const siteUrl = Astro.site || SITE_URL;
 const postUrl = new URL(`/blog/${post.id}`, siteUrl).toString();
 const encodedUrl = encodeURIComponent(postUrl);
 const encodedTitle = encodeURIComponent(post.data.title);
-
-const formattedDate = formatDate(post.data.pubDate);
-const formattedUpdatedDate = post.data.updatedDate ? formatDate(post.data.updatedDate) : null;
 ---
 
 <BlogLayout title={post.data.title} description={post.data.description} image={`/og/${post.id}.png`}>
@@ -48,31 +44,7 @@ const formattedUpdatedDate = post.data.updatedDate ? formatDate(post.data.update
   />
   <article class="blog-post">
     <Breadcrumb items={[{ name: 'Blog', url: '/blog' }, { name: post.data.title, url: `/blog/${post.id}` }]} />
-    <header class="post-header">
-      <h1>{post.data.title}</h1>
-      <div class="post-meta">
-        <time datetime={post.data.pubDate.toISOString()}>{formattedDate}</time>
-        {formattedUpdatedDate && (
-          <>
-            <span class="separator">•</span>
-            <span class="updated">更新: {formattedUpdatedDate}</span>
-          </>
-        )}
-        <span class="separator">•</span>
-        <span class="author">{post.data.author}</span>
-      </div>
-      {post.data.tags && post.data.tags.length > 0 && (
-        <div class="tags">
-          {post.data.tags.map(tag => (
-            <span class="tag">{tag}</span>
-          ))}
-        </div>
-      )}
-    </header>
-    <TableOfContents headings={headings} />
-    <div class="post-content sora-prose">
-      <Content />
-    </div>
+    <PostContent data={post.data} headings={headings}><Content /></PostContent>
 
     <footer class="post-footer">
       <div class="share-buttons">
@@ -152,57 +124,15 @@ const formattedUpdatedDate = post.data.updatedDate ? formatDate(post.data.update
     max-width: 680px;
   }
 
-  .post-header {
-    margin-bottom: 48px;
-    padding-bottom: 32px;
-    border-bottom: 1px solid var(--color-border);
-  }
-
-  h1 {
-    font-size: 36px;
-    font-weight: 700;
-    line-height: 1.2;
-    margin: 0 0 16px 0;
-    color: var(--color-heading);
-  }
-
-  .post-meta {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 15px;
-    color: var(--color-text-muted);
-  }
-
-  .separator {
-    color: #6b7280;
-  }
-
-  .tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 16px;
-  }
-
-  .tag {
-    display: inline-block;
-    padding: 4px 12px;
-    background: var(--color-tag-bg);
-    color: var(--color-text-secondary);
-    font-size: 14px;
-    border-radius: 16px;
-  }
-
   /* GitHub Embed Card */
-  .post-content :global(.github-embed) {
+  .blog-post :global(.github-embed) {
     margin: 0 0 24px 0;
     border: 1px solid var(--color-border);
     border-radius: 8px;
     overflow: hidden;
   }
 
-  .post-content :global(.github-embed-header) {
+  .blog-post :global(.github-embed-header) {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -211,19 +141,19 @@ const formattedUpdatedDate = post.data.updatedDate ? formatDate(post.data.update
     border-bottom: 1px solid var(--color-border);
   }
 
-  .post-content :global(.github-embed-icon) {
+  .blog-post :global(.github-embed-icon) {
     color: var(--color-text-muted);
     flex-shrink: 0;
   }
 
-  .post-content :global(.github-embed-meta) {
+  .blog-post :global(.github-embed-meta) {
     display: flex;
     flex-direction: column;
     gap: 2px;
     min-width: 0;
   }
 
-  .post-content :global(.github-embed-link) {
+  .blog-post :global(.github-embed-link) {
     color: var(--color-accent) !important;
     font-size: 14px;
     font-weight: 600;
@@ -233,28 +163,28 @@ const formattedUpdatedDate = post.data.updatedDate ? formatDate(post.data.update
     white-space: nowrap;
   }
 
-  .post-content :global(.github-embed-link:hover) {
+  .blog-post :global(.github-embed-link:hover) {
     text-decoration: underline !important;
   }
 
-  .post-content :global(.github-embed-line-info) {
+  .blog-post :global(.github-embed-line-info) {
     color: var(--color-text-muted);
     font-size: 12px;
   }
 
   /* Tweet Embed */
-  .post-content :global(.tweet-embed) {
+  .blog-post :global(.tweet-embed) {
     display: flex;
     justify-content: center;
     margin: 24px 0;
   }
 
-  .post-content :global(.tweet-embed .twitter-tweet) {
+  .blog-post :global(.tweet-embed .twitter-tweet) {
     margin: 0 !important;
   }
 
   /* Link Card */
-  .post-content :global(.link-card) {
+  .blog-post :global(.link-card) {
     display: block;
     background: var(--color-tag-bg);
     border: 1px solid var(--color-border);
@@ -265,17 +195,17 @@ const formattedUpdatedDate = post.data.updatedDate ? formatDate(post.data.update
     transition: border-color 0.2s ease;
   }
 
-  .post-content :global(.link-card:hover) {
+  .blog-post :global(.link-card:hover) {
     border-color: var(--color-accent);
   }
 
-  .post-content :global(.link-card-content) {
+  .blog-post :global(.link-card-content) {
     display: flex;
     gap: 20px;
     padding: 20px;
   }
 
-  .post-content :global(.link-card-text) {
+  .blog-post :global(.link-card-text) {
     flex: 1;
     min-width: 0;
     display: flex;
@@ -283,7 +213,7 @@ const formattedUpdatedDate = post.data.updatedDate ? formatDate(post.data.update
     justify-content: center;
   }
 
-  .post-content :global(.link-card-title) {
+  .blog-post :global(.link-card-title) {
     font-size: 17px;
     font-weight: 700;
     color: var(--color-heading) !important;
@@ -297,7 +227,7 @@ const formattedUpdatedDate = post.data.updatedDate ? formatDate(post.data.update
     text-decoration: none !important;
   }
 
-  .post-content :global(.link-card-description) {
+  .blog-post :global(.link-card-description) {
     font-size: 14px;
     color: var(--color-text-muted) !important;
     margin: 0 0 12px 0;
@@ -310,7 +240,7 @@ const formattedUpdatedDate = post.data.updatedDate ? formatDate(post.data.update
     text-decoration: none !important;
   }
 
-  .post-content :global(.link-card-url) {
+  .blog-post :global(.link-card-url) {
     font-size: 13px;
     color: var(--color-text-muted) !important;
     margin: 0;
@@ -321,7 +251,7 @@ const formattedUpdatedDate = post.data.updatedDate ? formatDate(post.data.update
     text-decoration: none !important;
   }
 
-  .post-content :global(.link-card-image) {
+  .blog-post :global(.link-card-image) {
     width: 140px;
     height: 140px;
     flex-shrink: 0;
@@ -330,94 +260,19 @@ const formattedUpdatedDate = post.data.updatedDate ? formatDate(post.data.update
     background: var(--color-tag-bg);
   }
 
-  .post-content :global(.link-card-image img) {
+  .blog-post :global(.link-card-image img) {
     width: 100%;
     height: 100%;
     object-fit: cover;
   }
 
-  .post-content :global(.github-embed pre) {
+  .blog-post :global(.github-embed pre) {
     margin: 0 !important;
     border-radius: 0 !important;
     border: none !important;
     white-space: pre !important;
     word-wrap: normal !important;
     overflow-x: auto;
-  }
-
-  .post-content :global(pre[data-filename]) {
-    padding-top: 40px;
-  }
-
-  .post-content :global(pre[data-filename])::before {
-    content: attr(data-filename);
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    padding: 8px 16px;
-    background: #1c2128;
-    color: #8b949e;
-    font-size: 13px;
-    font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
-    border-radius: 8px 8px 0 0;
-    border-bottom: 1px solid var(--color-border);
-  }
-
-  /* Syntax Highlighting */
-  .post-content :global(pre code .keyword),
-  .post-content :global(pre code .import),
-  .post-content :global(pre code .export),
-  .post-content :global(pre code .from),
-  .post-content :global(pre code .return),
-  .post-content :global(pre code .if),
-  .post-content :global(pre code .for),
-  .post-content :global(pre code .const),
-  .post-content :global(pre code .let),
-  .post-content :global(pre code .var),
-  .post-content :global(pre code .function),
-  .post-content :global(pre code .async),
-  .post-content :global(pre code .await),
-  .post-content :global(pre code .try),
-  .post-content :global(pre code .catch),
-  .post-content :global(pre code .throw) {
-    color: var(--syntax-keyword);
-    font-weight: 500;
-  }
-
-  .post-content :global(pre code .function-name),
-  .post-content :global(pre code .method) {
-    color: var(--syntax-function);
-  }
-
-  .post-content :global(pre code .string),
-  .post-content :global(pre code .template-string) {
-    color: var(--syntax-string);
-  }
-
-  .post-content :global(pre code .number),
-  .post-content :global(pre code .boolean) {
-    color: var(--syntax-number);
-  }
-
-  .post-content :global(pre code .comment) {
-    color: var(--syntax-comment);
-    font-style: italic;
-  }
-
-  .post-content :global(pre code .operator),
-  .post-content :global(pre code .punctuation) {
-    color: var(--syntax-operator);
-  }
-
-  .post-content :global(pre code .variable),
-  .post-content :global(pre code .parameter) {
-    color: var(--syntax-variable);
-  }
-
-  .post-content :global(pre code .constant),
-  .post-content :global(pre code .class-name) {
-    color: var(--syntax-constant);
   }
 
   .post-footer {
@@ -463,25 +318,21 @@ const formattedUpdatedDate = post.data.updatedDate ? formatDate(post.data.update
   }
 
   @media (max-width: 768px) {
-    h1 {
-      font-size: 28px;
-    }
-
-    .post-content :global(.link-card-content) {
+    .blog-post :global(.link-card-content) {
       flex-direction: column-reverse;
       padding: 16px;
     }
 
-    .post-content :global(.link-card-image) {
+    .blog-post :global(.link-card-image) {
       width: 100%;
       height: 200px;
     }
 
-    .post-content :global(.link-card-title) {
+    .blog-post :global(.link-card-title) {
       font-size: 16px;
     }
 
-    .post-content :global(.link-card-description) {
+    .blog-post :global(.link-card-description) {
       font-size: 13px;
     }
   }

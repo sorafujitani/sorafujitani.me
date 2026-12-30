@@ -10,6 +10,12 @@
     "deploy:check": "cf deploy --prebuilt --dry-run",
     "preview": "astro preview",
     "astro": "astro",
+    "private:dev": "astro dev --root private-blog",
+    "private:check": "astro check --root private-blog",
+    "private:test": "bun test private-blog/test",
+    "private:build": "astro build --root private-blog && bun run private-blog/prepare-cloudflare.ts",
+    "private:deploy:check": "cd private-blog && cf deploy --prebuilt --dry-run",
+    "private:deploy": "cd private-blog && cf deploy --prebuilt",
     "new-post": "bun run scripts/new-post.ts",
     "check": "astro check"
   },
@@ -24,10 +30,12 @@
     "@resvg/resvg-js": "^2.6.2",
     "@sorafujitani/document-design-system": "github:sorafujitani/document-design-system#v0.1.0",
     "astro": "^7.5.1",
+    "jose": "^6.3.1",
     "open-graph-scraper": "^6.14.0",
     "remark-breaks": "^4.0.0",
     "remark-gfm": "^4.0.1",
     "satori": "^0.64.3",
+    "tinyglobby": "^0.2.17",
     "unist-util-visit": "^5.2.0"
   },
   "devDependencies": {

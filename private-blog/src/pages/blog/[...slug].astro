@@ -1,0 +1,32 @@
+---
+import { render, type CollectionEntry } from 'astro:content';
+import PostContent from '@components/PostContent.astro';
+import Layout from '../../Layout.astro';
+import { getPosts } from '../../posts';
+
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return posts.map(post => ({ params: { slug: post.id }, props: { post } }));
+}
+
+interface Props {
+  post: CollectionEntry<'posts'>;
+}
+
+const { post } = Astro.props;
+const { Content, headings } = await render(post);
+---
+<Layout title={post.data.title}>
+  <article>
+    <a href="/">← 記事一覧</a>
+    <PostContent data={post.data} headings={headings}><Content /></PostContent>
+    <a href="/">← 記事一覧</a>
+  </article>
+</Layout>
+
+<style>
+  a { display: inline-block; color: var(--color-accent); text-decoration: none; }
+  a:first-child { margin-bottom: 24px; }
+  a:last-child { margin-top: 52px; }
+  a:hover { text-decoration: underline; }
+</style>
