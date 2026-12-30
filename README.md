@@ -66,6 +66,15 @@ content repository. The private site omits external embeds, feeds and sitemaps.
 
 Run `bun run private:check` and `bun run private:test` to check the private
 site and its Worker. The content repository's workflow checks out this site's
-`main` on each push to its own `main` and daily. It supplies `ACCESS_ISSUER`
-and `ACCESS_AUD` for `bun run private:build`, validates the bundle with
+`main` on each push to its own `main` and daily. It supplies `ACCESS_ISSUER`,
+`ACCESS_AUD`, `BLOG_ADMIN_EMAIL` and `READERS_DATABASE_ID` for
+`bun run private:build`, validates the bundle with
 `bun run private:deploy:check`, then deploys only the private Worker.
+
+Access verifies Google sign-in. The Worker verifies the signed session and checks
+the reader's approval in D1 before serving any static file. Readers apply at
+`/request/`. The owner reviews requests and revokes access at `/admin/`.
+Initialize D1 with [the schema](private-blog/schema.sql) before deploying.
+Only enable the Google sign-in policy after the approval-aware Worker is serving
+all traffic. Remove that policy before rolling back to an older Worker that
+relies entirely on Access for authorization.

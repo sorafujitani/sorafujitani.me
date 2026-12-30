@@ -29,7 +29,12 @@ const { title } = Astro.props;
           </svg>
           Private Blog
         </a>
-        {import.meta.env.PROD && <a class="logout" href="/cdn-cgi/access/logout">ログアウト</a>}
+        {import.meta.env.PROD && (
+          <nav>
+            <a href="/request/">アカウント</a>
+            <a href="/cdn-cgi/access/logout">ログアウト</a>
+          </nav>
+        )}
       </header>
       <main><slot /></main>
       <footer>Sora Fujitani</footer>
@@ -49,7 +54,7 @@ const { title } = Astro.props;
     overflow-wrap: anywhere;
   }
   header, footer { display: flex; align-items: center; justify-content: space-between; }
-  header { padding: 40px 0 24px; border-bottom: 1px solid var(--color-border); }
+  header { flex-wrap: wrap; gap: 8px; padding: 40px 0 24px; border-bottom: 1px solid var(--color-border); }
   .brand {
     display: inline-flex;
     align-items: center;
@@ -58,9 +63,10 @@ const { title } = Astro.props;
     color: var(--color-accent);
     text-decoration: none;
   }
-  .logout, footer { font-size: 14px; color: var(--color-text-muted); }
-  .logout { padding-block: 10px; text-decoration: none; }
-  .logout:hover, .brand:hover { color: var(--color-accent-hover); }
+  nav { display: flex; gap: 16px; }
+  nav a, footer { font-size: 14px; color: var(--color-text-muted); }
+  nav a { padding-block: 10px; text-decoration: none; }
+  nav a:hover, .brand:hover { color: var(--color-accent-hover); }
   main { flex: 1; padding: 40px 0 72px; }
   footer { padding: 24px 0 36px; border-top: 1px solid var(--color-border); }
   :global(:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 4px; }
