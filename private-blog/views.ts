@@ -49,8 +49,8 @@ export function readerPage(email: string, status: Status | null, retryMessage?: 
       <p>管理者が確認するため、メールアドレスとメッセージを非公開の GitHub リポジトリに記録します。承認されると記事を読めます。</p>
       ${account}
       <form method="post" action="/request/">
-        <label for="message">管理者へのメッセージ <small>任意・200文字まで</small></label>
-        <textarea id="message" name="message" maxlength="200" rows="4" placeholder="お名前や、どこで知り合ったかなど">${escapeText(retryMessage ?? '')}</textarea>
+        <label for="message">sorafujitaniがあなたを識別できる情報。 <small>任意・200文字まで</small></label>
+        <textarea id="message" name="message" maxlength="200" rows="4" placeholder="名前とかニックネームとか">${escapeText(retryMessage ?? '')}</textarea>
         <button class="primary">${retryMessage !== undefined ? '再試行する' : '閲覧を申請する'}</button>
       </form>`);
   }
