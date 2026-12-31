@@ -34,8 +34,10 @@ const other = await session({ email: 'someone@example.com' });
 
 function fixture() {
   const { state: github, send } = githubFixture(branch, app.publicKey);
+  const previews = new Set(['/blog/diary/', '/og/diary.png', '/blog/open.js']);
   const worker = createWorker((url, init) =>
     url === issuer + '/cdn-cgi/access/certs' ? Promise.resolve(Response.json({ keys: [key] })) : send(url, init),
+    previews,
   );
   const state = {
     approvedIds: '', assetReads: 0, rejectEmail: false, throttled: false,
@@ -69,8 +71,9 @@ function fixture() {
         if (state.rejectEmail) throw new Error('Delivery failure');
         state.sent.push(message);
       } },
-      ASSETS: { fetch: async () => {
+      ASSETS: { fetch: async (request: Request) => {
         state.assetReads++;
+        if (previews.has(new URL(request.url).pathname)) return new Response('title preview');
         return new Response('private article', { headers: { 'Cache-Control': 'public' } });
       } },
     }, { waitUntil: task => state.background.push(task) });
@@ -79,9 +82,27 @@ function fixture() {
   return { visit, github, state, calls: send.mock.calls };
 }
 
-test('an Access user session for this application is required on every route', async () => {
+test('only generated share pages and images are available before login', async () => {
+  const { visit, state, calls } = fixture();
+  for (const path of ['/blog/diary/', '/og/diary.png', '/blog/open.js']) {
+    const response = await visit(path);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('title preview');
+    expect(response.headers.get('X-Robots-Tag')).toContain('noindex');
+    expect(await (await visit(path, undefined, undefined, { method: 'HEAD' })).text()).toBe('');
+  }
+  expect((await visit('/blog/diary')).headers.get('Location')).toBe('/blog/diary/');
+  expect((await visit('/blog/diary/', undefined, {})).status).toBe(403);
+  for (const path of ['/blog/', '/blog/draft/', '/blog/diary/index.html', '/og/photo.png']) {
+    expect((await visit(path)).status).toBe(404);
+  }
+  expect(state.assetReads).toBe(6);
+  expect(calls).toHaveLength(0);
+});
+
+test('an Access user session for this application is required for articles and other assets', async () => {
   const { visit, state } = fixture();
-  for (const path of ['/', '/request/', '/account/', '/admin/', '/blog/diary/', '/_astro/photo.webp', '/_astro/site.css']) {
+  for (const path of ['/', '/request/', '/account/', '/admin/', '/read/diary/', '/_astro/photo.webp', '/_astro/site.css']) {
     const response = await visit(path);
     expect(response.status).toBe(403);
     expect(response.headers.get('Cache-Control')).toContain('no-store');
@@ -108,7 +129,7 @@ test('the request application cannot read private assets or pose as the blog own
   const ownerForm = await session({ aud: requestAud, email: owner });
   for (const auth of [applicant, ownerForm]) {
     expect((await visit('/', auth)).status).toBe(403);
-    expect((await visit('/blog/diary/', auth)).status).toBe(403);
+    expect((await visit('/read/diary/', auth)).status).toBe(403);
     expect((await visit('/_astro/photo.jpg', auth)).status).toBe(403);
   }
   expect(state.assetReads).toBe(0);
@@ -241,7 +262,7 @@ test('returning readers and the owner skip requests and keep the original articl
     expect((await visit('/account/', token)).status).toBe(403);
   }
   for (const token of [reader, admin]) {
-    const article = await visit('/blog/diary/', token);
+    const article = await visit('/read/diary/', token);
     expect(await article.text()).toBe('private article');
     expect(article.headers.get('Location')).toBeNull();
   }
@@ -261,11 +282,11 @@ test('only the deployed reader list grants access, and revocation works with an 
   github.pull = { state: 'closed', merged_at: new Date().toISOString() };
   github.mergedFile = true;
   expect(await (await visit('/request/', applicant)).text()).toContain('承認を反映しています');
-  expect((await visit('/blog/diary/', reader)).status).toBe(303);
+  expect((await visit('/read/diary/', reader)).status).toBe(303);
   expect((await visit('/_astro/style.css', reader)).status).toBe(403);
   state.approvedIds = id;
   expect((await visit('/request/', applicant)).headers.get('Location')).toBe('/');
-  for (const path of ['/blog/diary/', '/_astro/photo.webp']) {
+  for (const path of ['/read/diary/', '/_astro/photo.webp']) {
     const response = await visit(path, reader);
     expect(await response.text()).toBe('private article');
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
@@ -274,7 +295,7 @@ test('only the deployed reader list grants access, and revocation works with an 
   expect((await visit('/_astro/photo.webp', other)).status).toBe(403);
   state.approvedIds = '';
   github.mergedFile = false;
-  expect((await visit('/blog/diary/', reader)).status).toBe(303);
+  expect((await visit('/read/diary/', reader)).status).toBe(303);
   expect((await visit('/_astro/photo.webp', reader)).status).toBe(403);
   expect(await (await visit('/request/', applicant)).text()).toContain('取り消されました');
   expect(state.assetReads).toBe(2);
@@ -290,7 +311,7 @@ test('the former sync route requires the normal article session and provides no 
 
 test('HEAD preserves access decisions and headers without returning the body', async () => {
   const { visit, state, calls } = fixture();
-  const head = (token: string) => visit('/blog/post/', token, undefined, { method: 'HEAD' });
+  const head = (token: string) => visit('/read/post/', token, undefined, { method: 'HEAD' });
   expect((await head(reader)).headers.get('Location')).toBe('/request/');
   expect(state.assetReads).toBe(0);
   state.approvedIds = id;

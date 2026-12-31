@@ -1,0 +1,43 @@
+---
+import { render, type CollectionEntry } from 'astro:content';
+import PostContent from '@components/PostContent.astro';
+import { postPath } from '@lib/articles';
+import ArticleMeta from '../../ArticleMeta.astro';
+import Layout from '../../Layout.astro';
+import { getPosts } from '../../posts';
+
+export async function getStaticPaths() {
+  return (await getPosts()).map(postPath);
+}
+
+interface Props {
+  post: CollectionEntry<'posts'>;
+}
+
+const { post } = Astro.props;
+const { Content, headings } = await render(post);
+---
+<Layout title={post.data.title}>
+  <ArticleMeta slot="head" title={post.data.title} id={post.id} />
+  <article>
+    <a href="/">← 記事一覧</a>
+    <PostContent data={post.data} headings={headings}><Content /></PostContent>
+    <a href="/">← 記事一覧</a>
+  </article>
+  <script>
+    // Keep the shareable URL in the address bar, including in-page anchors.
+    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (canonical) {
+      const url = new URL(location.href);
+      url.pathname = new URL(canonical.href).pathname;
+      history.replaceState(history.state, '', url);
+    }
+  </script>
+</Layout>
+
+<style>
+  a { display: inline-block; color: var(--color-accent); text-decoration: none; }
+  a:first-child { margin-bottom: 24px; }
+  a:last-child { margin-top: 52px; }
+  a:hover { text-decoration: underline; }
+</style>

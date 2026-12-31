@@ -5,6 +5,7 @@ import StructuredData from '@components/StructuredData.astro';
 import PostContent from '@components/PostContent.astro';
 import PostFooter from '@components/PostFooter.astro';
 import { SITE_URL } from '@lib/constants';
+import { articleImage } from '@lib/og';
 import BlogLayout from './BlogLayout.astro';
 
 interface Props {
@@ -17,10 +18,10 @@ const { Content, headings } = await render(post);
 const unlisted = post.collection === 'private';
 const path = `/${post.collection}/${id}`;
 const postUrl = new URL(path, Astro.site ?? SITE_URL).href;
-const image = `/og/${id}.png`;
+const image = articleImage(id);
 ---
 
-<BlogLayout title={data.title} description={data.description} image={image} noindex={unlisted}>
+<BlogLayout title={data.title} description={data.description} image={image} article noindex={unlisted}>
   {!unlisted && (
     <StructuredData
       type="Article"

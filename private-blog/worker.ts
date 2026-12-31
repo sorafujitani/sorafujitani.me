@@ -11,12 +11,19 @@ interface Env extends RequestEnv {
   READER_IDS: string;
 }
 
-export function createWorker(send: Fetcher) {
+export function createWorker(send: Fetcher, previews: ReadonlySet<string>) {
   const verify = accessVerifier(send);
 
   async function handle(request: Request, env: Env, ctx: Context) {
     const url = new URL(request.url);
     const path = url.pathname;
+    if (path.startsWith('/blog/') || path.startsWith('/og/')) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return forbidden();
+      if (previews.has(path)) return env.ASSETS.fetch(request);
+      if (previews.has(path + '/')) return redirect(path + '/');
+      return new Response('Not found', { status: 404 });
+    }
+
     const applying = path === '/request/' || path === '/request';
     const reader = await verify(request, env.ACCESS_ISSUER, applying ? env.REQUEST_AUD : env.ACCESS_AUD);
     if (!reader) return forbidden();
@@ -41,7 +48,7 @@ export function createWorker(send: Fetcher) {
     if (path === '/admin/' || path === '/admin') {
       return admin ? redirect('https://github.com/' + env.REQUEST_REPOSITORY + '/pulls') : forbidden();
     }
-    if (!approved) return path === '/' || path.startsWith('/blog/') ? redirect('/request/') : forbidden();
+    if (!approved) return path === '/' || path.startsWith('/read/') ? redirect('/request/') : forbidden();
     if (path === '/account/' || path === '/account') {
       return admin ? redirect('/admin/') : html(readerPage(reader.email, 'approved'));
     }
@@ -59,4 +66,6 @@ export function createWorker(send: Fetcher) {
   };
 }
 
-export default createWorker((url, init) => fetch(url, init));
+declare const __PREVIEW_PATHS__: string[];
+const previews = new Set<string>(typeof __PREVIEW_PATHS__ === 'undefined' ? [] : __PREVIEW_PATHS__);
+export default createWorker((url, init) => fetch(url, init), previews);

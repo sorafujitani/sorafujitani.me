@@ -82,6 +82,23 @@ loopback interface. Only articles with an explicit `draft: false` enter the
 production build. Keep all private articles and images in the content repository.
 The private site omits external embeds, feeds and sitemaps.
 
+### Sharing a private article
+
+Share the usual `/blog/<slug>/` URL. Anyone with the link can see the title
+and the generated 1200 × 630 preview image. The preview uses the same Open
+Graph and Twitter tags and PNG renderer as the public blog. It omits the
+description, tags, body and attachments. Messaging apps can cache previews.
+
+Browsers open the protected `/read/<slug>/` page and restore the shareable
+URL in the address bar. Without JavaScript, follow the link on the preview.
+The Worker only serves exact preview paths from the production build before
+authentication. It never grants access based on a crawler's User-Agent.
+
+Deploy the Worker and its assets together before configuring the root Access
+application's public path overrides for `/blog/*` and `/og/*`. Keep `/read/*`,
+the index and `/_astro/*` protected. Remove both overrides before reverting
+to a deployment that stores article bodies under `/blog/`.
+
 Run `bun run private:check` and `bun run private:test` to check the private
 site and its Worker. Run `task test` in the content repository to also verify
 reader synchronization. Both use `private-blog/reader-identity.ts` to normalize

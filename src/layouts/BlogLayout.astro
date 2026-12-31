@@ -1,5 +1,6 @@
 ---
 import Search from '@components/Search.astro';
+import SocialMeta from '@components/SocialMeta.astro';
 import StructuredData from '@components/StructuredData.astro';
 import '@sorafujitani/document-design-system/tokens.css';
 import '@sorafujitani/document-design-system/theme.css';
@@ -11,6 +12,7 @@ interface Props {
   title: string;
   description?: string;
   image?: string;
+  article?: boolean;
   twitterCard?: 'summary' | 'summary_large_image';
   noindex?: boolean;
 }
@@ -21,7 +23,6 @@ import { SITE_URL, SITE_NAME } from '@lib/constants';
 
 const siteUrl = Astro.site || SITE_URL;
 const canonicalURL = new URL(Astro.url.pathname, siteUrl);
-const ogImage = new URL(image, siteUrl);
 ---
 
 <!doctype html>
@@ -41,19 +42,14 @@ const ogImage = new URL(image, siteUrl);
     <!-- Canonical URL -->
     {!noindex && <link rel="canonical" href={canonicalURL} />}
 
-    <!-- Open Graph / Facebook -->
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content={canonicalURL} />
-    <meta property="og:title" content={`${title} | ${SITE_NAME}`} />
-    {description && <meta property="og:description" content={description} />}
-    <meta property="og:image" content={ogImage} />
-
-    <!-- Twitter -->
-    <meta property="twitter:card" content={twitterCard} />
-    <meta property="twitter:url" content={canonicalURL} />
-    <meta property="twitter:title" content={`${title} | ${SITE_NAME}`} />
-    {description && <meta property="twitter:description" content={description} />}
-    <meta property="twitter:image" content={ogImage} />
+    <SocialMeta
+      title={`${title} | ${SITE_NAME}`}
+      description={description}
+      url={canonicalURL}
+      image={image}
+      article={Astro.props.article}
+      twitterCard={twitterCard}
+    />
 
     <!-- Structured Data -->
     {isHomePage && <StructuredData type="WebSite" />}

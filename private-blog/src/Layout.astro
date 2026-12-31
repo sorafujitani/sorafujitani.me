@@ -19,6 +19,7 @@ const { title } = Astro.props;
     <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="no-referrer" />
     <title>{title ? `${title} | ${siteDomain}` : siteDomain} | Sora Fujitani</title>
+    <slot name="head" />
   </head>
   <body class="sora-theme">
     <div class="container">

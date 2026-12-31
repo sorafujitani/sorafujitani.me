@@ -1,0 +1,15 @@
+---
+import SocialMeta from '@components/SocialMeta.astro';
+import { articleImage } from '@lib/og';
+import { siteDomain } from '../site';
+
+interface Props {
+  title: string;
+  id: string;
+}
+
+const { title, id } = Astro.props;
+const url = new URL(`/blog/${id}/`, `https://${siteDomain}`);
+---
+<link rel="canonical" href={url} />
+<SocialMeta title={`${title} | ${siteDomain}`} url={url} image={articleImage(id)} article />

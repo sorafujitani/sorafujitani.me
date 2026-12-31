@@ -1,32 +1,28 @@
 ---
-import { render, type CollectionEntry } from 'astro:content';
-import PostContent from '@components/PostContent.astro';
-import { postPath } from '@lib/articles';
-import Layout from '../../Layout.astro';
-import { getPosts } from '../../posts';
+import ArticleMeta from '../../ArticleMeta.astro';
+import { siteDomain } from '../../../site';
+import { previewPages } from '../../posts';
 
-export async function getStaticPaths() {
-  return (await getPosts()).map(postPath);
-}
+export const getStaticPaths = previewPages;
 
-interface Props {
-  post: CollectionEntry<'posts'>;
-}
-
-const { post } = Astro.props;
-const { Content, headings } = await render(post);
+const { title } = Astro.props;
+const { slug } = Astro.params;
+const pageTitle = `${title} | ${siteDomain}`;
 ---
-<Layout title={post.data.title}>
-  <article>
-    <a href="/">← 記事一覧</a>
-    <PostContent data={post.data} headings={headings}><Content /></PostContent>
-    <a href="/">← 記事一覧</a>
-  </article>
-</Layout>
-
-<style>
-  a { display: inline-block; color: var(--color-accent); text-decoration: none; }
-  a:first-child { margin-bottom: 24px; }
-  a:last-child { margin-top: 52px; }
-  a:hover { text-decoration: underline; }
-</style>
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>{pageTitle}</title>
+    <ArticleMeta title={title} id={slug} />
+  </head>
+  <body>
+    <h1>{title}</h1>
+    <a id="read" href={`/read/${slug}/`}>ログインして記事を読む</a>
+    <script is:inline src="/blog/open.js"></script>
+  </body>
+</html>

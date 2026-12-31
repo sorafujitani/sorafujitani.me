@@ -1,0 +1,221 @@
+import { readFileSync } from 'node:fs';
+import { Resvg } from '@resvg/resvg-js';
+import satori from 'satori';
+import { SITE_NAME } from './constants';
+import { OG_HEIGHT, OG_WIDTH } from './og';
+
+const fontDataLatin = readFileSync(
+  new URL(import.meta.resolve('@fontsource/inter/files/inter-latin-700-normal.woff')),
+);
+const fontDataJa = readFileSync(
+  new URL(import.meta.resolve('@fontsource/noto-sans-jp/files/noto-sans-jp-japanese-700-normal.woff')),
+);
+
+interface ImageProps {
+  title: string;
+  tags?: string[];
+  siteName?: string;
+}
+
+export async function renderOgImage({ title, tags = [], siteName = SITE_NAME }: ImageProps) {
+  const svg = await satori(
+    {
+      type: 'div',
+      props: {
+        style: {
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          boxSizing: 'border-box',
+          padding: '60px',
+          background: 'linear-gradient(135deg, #0d1117 0%, #0d1a24 40%, #0a1f2e 70%, #0d1117 100%)',
+          fontFamily: 'Inter, Noto Sans JP',
+        },
+        children: [
+          // 左上のアクセントライン
+          {
+            type: 'div',
+            props: {
+              style: {
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '8px',
+                height: '100%',
+                background: 'linear-gradient(180deg, #00d8ff 0%, #0088cc 100%)',
+              },
+            },
+          },
+          // メインコンテンツ
+          {
+            type: 'div',
+            props: {
+              style: {
+                display: 'flex',
+                flexDirection: 'column',
+                flex: 1,
+                justifyContent: 'center',
+                paddingLeft: '20px',
+              },
+              children: [
+                // タイトル
+                {
+                  type: 'div',
+                  props: {
+                    style: {
+                      fontSize: title.length > 40 ? '48px' : title.length > 25 ? '56px' : '64px',
+                      fontWeight: 700,
+                      color: '#ffffff',
+                      lineHeight: 1.3,
+                      letterSpacing: '-0.02em',
+                      maxWidth: '100%',
+                      wordBreak: 'break-word',
+                    },
+                    children: title,
+                  },
+                },
+                // タグ
+                tags.length > 0
+                  ? {
+                      type: 'div',
+                      props: {
+                        style: {
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          gap: '12px',
+                          marginTop: '32px',
+                        },
+                        children: tags.slice(0, 4).map((tag: string) => ({
+                          type: 'div',
+                          props: {
+                            style: {
+                              padding: '8px 20px',
+                              background: 'rgba(0, 216, 255, 0.15)',
+                              border: '1px solid rgba(0, 216, 255, 0.3)',
+                              borderRadius: '20px',
+                              color: '#00d8ff',
+                              fontSize: '24px',
+                            },
+                            children: tag,
+                          },
+                        })),
+                      },
+                    }
+                  : null,
+              ].filter(Boolean),
+            },
+          },
+          // フッター
+          {
+            type: 'div',
+            props: {
+              style: {
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                paddingLeft: '20px',
+                marginBottom: '40px',
+              },
+              children: [
+                // サイト名
+                {
+                  type: 'div',
+                  props: {
+                    style: {
+                      fontSize: '28px',
+                      color: '#00d8ff',
+                      fontWeight: 700,
+                    },
+                    children: siteName,
+                  },
+                },
+                // デコレーション
+                {
+                  type: 'div',
+                  props: {
+                    style: {
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                    },
+                    children: [
+                      {
+                        type: 'div',
+                        props: {
+                          style: {
+                            width: '40px',
+                            height: '4px',
+                            background: '#00d8ff',
+                            borderRadius: '2px',
+                          },
+                        },
+                      },
+                      {
+                        type: 'div',
+                        props: {
+                          style: {
+                            width: '20px',
+                            height: '4px',
+                            background: 'rgba(0, 216, 255, 0.5)',
+                            borderRadius: '2px',
+                          },
+                        },
+                      },
+                      {
+                        type: 'div',
+                        props: {
+                          style: {
+                            width: '10px',
+                            height: '4px',
+                            background: 'rgba(0, 216, 255, 0.3)',
+                            borderRadius: '2px',
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      width: OG_WIDTH,
+      height: OG_HEIGHT,
+      fonts: [
+        {
+          name: 'Inter',
+          data: fontDataLatin,
+          weight: 700,
+          style: 'normal',
+        },
+        {
+          name: 'Noto Sans JP',
+          data: fontDataJa,
+          weight: 700,
+          style: 'normal',
+        },
+      ],
+    }
+  );
+
+  const resvg = new Resvg(svg, {
+    fitTo: {
+      mode: 'width',
+      value: OG_WIDTH,
+    },
+  });
+
+  const pngData = resvg.render();
+  const pngBuffer = pngData.asPng();
+
+  return new Response(new Uint8Array(pngBuffer), {
+    headers: {
+      'Content-Type': 'image/png',
+    },
+  });
+}
