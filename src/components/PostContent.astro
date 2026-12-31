@@ -107,6 +107,15 @@ const formattedUpdatedDate = data.updatedDate ? formatDate(data.updatedDate) : n
     border-radius: 16px;
   }
 
+  .post-content :global(li),
+  .post-content :global(li > :is(p, ul, ol)) {
+    margin-block: 0;
+  }
+
+  .post-content :global([data-list-gap]) {
+    margin-block-start: 1em;
+  }
+
   .post-content :global(pre[data-filename]) {
     padding-top: 40px;
   }

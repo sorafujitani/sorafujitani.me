@@ -2,13 +2,14 @@ import { unified } from '@astrojs/markdown-remark';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { remarkCodeFilename } from './remark/code-filename.ts';
+import { remarkListSpacing } from './remark/list-spacing.ts';
 import { transformerFilename } from './shiki/filename-transformer.ts';
 
 /** @returns {import('astro').AstroUserConfig['markdown']} */
 export function blogMarkdown(embeds = []) {
   return {
     processor: unified({
-      remarkPlugins: [remarkGfm, remarkBreaks, ...embeds, remarkCodeFilename],
+      remarkPlugins: [remarkGfm, remarkBreaks, remarkListSpacing, ...embeds, remarkCodeFilename],
     }),
     shikiConfig: {
       theme: {
